@@ -21,7 +21,8 @@
     mixerSignature: "",
     buskSignature: "",
     performSceneSignature: "",
-    serviceSignature: ""
+    serviceSignature: "",
+    songCoverSignature: ""
   };
   const volumeTimers = new Map();
 
@@ -371,6 +372,64 @@
     });
   }
 
+  // Existing Arrangement placements are authoritative, including repeated songs.
+  const coverPalettes = [
+    ["#32131e", "#f35b63"], ["#15273c", "#70a3ff"],
+    ["#173931", "#5bcab0"], ["#332241", "#c4a3ff"],
+    ["#432b1c", "#ffb471"], ["#282a37", "#a8b9e4"]
+  ];
+  let coverJumpPending = false;
+  function renderSongCovers() {
+    const host = $("songCovers");
+    const songs = state.arrangement && Array.isArray(state.arrangement.songs) ? state.arrangement.songs : [];
+    const ctx = state.live && state.live.liveContext;
+    $("songCoverCount").textContent = songs.length + (songs.length === 1 ? " song" : " songs");
+    const signature = JSON.stringify(songs.map(s => [s.instanceId,s.title,s.key,s.bpm]));
+    if (signature !== state.songCoverSignature) {
+      state.songCoverSignature = signature;
+      host.replaceChildren();
+      songs.forEach((song,index) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "song-cover";
+        button.dataset.instanceId = song.instanceId;
+        const normalized = String(song.title || "").toLowerCase();
+        const paletteIndex = /hineh/.test(normalized) ? 0 : /coritos/.test(normalized) ? 4 : /thank god/.test(normalized) ? 2 : /great thou/.test(normalized) ? 1 : /hallelujah/.test(normalized) ? 3 : index % coverPalettes.length;
+        const palette = coverPalettes[paletteIndex];
+        button.style.setProperty("--cover-base",palette[0]);
+        button.style.setProperty("--cover-accent",palette[1]);
+        const number = document.createElement("span");
+        number.className = "cover-number";
+        number.textContent = String(index + 1).padStart(2,"0");
+        const title = document.createElement("strong");
+        title.textContent = song.title || "Untitled song";
+        const meta = document.createElement("small");
+        meta.textContent = [song.key,song.bpm ? song.bpm + " BPM" : null].filter(Boolean).join(" · ") || "Arrangement";
+        button.append(number,title,meta);
+        button.addEventListener("click",async () => {
+          if (coverJumpPending || !state.live.bridgeConnected) return;
+          coverJumpPending = true;
+          renderSongCovers();
+          try { await jumpTo(song,null); }
+          finally { coverJumpPending = false; renderSongCovers(); }
+        });
+        host.append(button);
+      });
+      if (!songs.length) {
+        const empty = document.createElement("p");
+        empty.className = "muted";
+        empty.textContent = "Load a saved service to show its songs.";
+        host.append(empty);
+      }
+    }
+    host.querySelectorAll(".song-cover").forEach(button => {
+      const active = !!ctx && String(ctx.instanceId) === button.dataset.instanceId;
+      button.classList.toggle("active",active);
+      button.setAttribute("aria-current",active ? "true" : "false");
+      button.disabled = coverJumpPending || !state.live.bridgeConnected;
+    });
+  }
+
   function renderArrangement() {
     const ctx = state.live && state.live.liveContext;
     const arrangement = state.arrangement;
@@ -614,6 +673,7 @@
     renderPerformScenes();
     renderServicePicker();
     renderArrangement();
+    renderSongCovers();
     renderMixer();
   }
 
