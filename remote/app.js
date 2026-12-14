@@ -46,6 +46,8 @@ function reducePerformance(previous, live, arrangement, now) {
   const prior = base.sample;
   const nextSample = {beat,playing,id:current ? current.instanceId : null,now,bpm:Number(live.tempo)||120};
   let result = {...base,sample:nextSample};
+  // Session launches are explicitly selected by the operator, not inferred from Arrangement time.
+  if (base.manual === "session") return {...result,mode:"service",reason:playing?"Session scene playing":"Service ready"};
   const last = prior && songs.find(s => s.instanceId === prior.id);
   const transition = last && (arrangement.transitions || []).find(t => t.fromInstanceId === last.instanceId);
   const elapsed = prior ? (now-prior.now)/1000 : 0;
@@ -324,8 +326,15 @@ function reducePerformance(previous, live, arrangement, now) {
   }
 
   async function direct(command) {
-    if (["stop_playback","start_playback","fire_scene","stop_all_clips","fire_clip"].includes(command.type)) resetPerformanceSample();
+    const changesPlayback = ["stop_playback","start_playback","fire_scene","stop_all_clips","fire_clip"].includes(command.type);
+    if (changesPlayback) resetPerformanceSample();
     const data = await api("/api/direct", { method: "POST", body: { command } });
+    if (changesPlayback) resetPerformanceSample();
+    if (["fire_scene","fire_clip"].includes(command.type)) {
+      state.performance = {...(state.performance || {setlistId:state.arrangement?.setlistId,completed:[]}),mode:"service",manual:"session",sample:null,reason:"Session scene selected"};
+    } else if (command.type === "stop_playback" && state.performance) {
+      state.performance = {...state.performance,reason:"Stopped · service not advanced"};
+    }
     if (data.state) {
       state.live = data.state;
       renderAll();
@@ -346,9 +355,10 @@ function reducePerformance(previous, live, arrangement, now) {
           sectionId: sectionId || null
         }
       });
+      resetPerformanceSample();
       if (data.state) state.live = data.state;
       if (!sectionId) {
-        state.performance = {...(state.performance || {setlistId:state.arrangement?.setlistId,completed:[]}),mode:"song",manual:null,sample:null,reason:"Song selected"};
+        state.performance = {...(state.performance || {setlistId:state.arrangement?.setlistId,completed:[]}),mode:"song",manual:null,sample:null,completed:(state.performance?.completed||[]).filter(id=>id!==song.instanceId),reason:"Song selected"};
       }
       renderAll();
       if (sectionId && state.live && state.live.queuedJump) {
@@ -869,7 +879,7 @@ function reducePerformance(previous, live, arrangement, now) {
   });
 
   $("serviceModeBtn").addEventListener("click", () => {
-    state.performance = {...(state.performance || {setlistId:state.arrangement?.setlistId,completed:[]}),mode:"service",manual:"service",reason:"Service view"};
+    state.performance = {...(state.performance || {setlistId:state.arrangement?.setlistId,completed:[]}),mode:"service",manual:state.performance?.manual==="session"?"session":"service",reason:"Service view"};
     renderPerformanceMode();
   });
   $("songModeBtn").addEventListener("click", () => {
