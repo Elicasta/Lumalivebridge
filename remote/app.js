@@ -22,7 +22,8 @@
     buskSignature: "",
     performSceneSignature: "",
     serviceSignature: "",
-    songCoverSignature: ""
+    songCoverSignature: "",
+    macOnline: false
   };
   const volumeTimers = new Map();
 
@@ -49,6 +50,8 @@
   }
 
   function setStatus(macOnline, bridgeOnline) {
+    state.macOnline = macOnline;
+    if (!macOnline || !bridgeOnline) document.querySelectorAll(".song-cover").forEach(button => { button.disabled = true; });
     $("status").textContent = macOnline ? "MAC CONNECTED" : "MAC OFFLINE";
     $("status").className = "status " + (macOnline ? "online" : "offline");
     $("bridgeStatus").textContent = bridgeOnline ? "ABLETON CONNECTED" : "ABLETON OFFLINE";
@@ -407,7 +410,7 @@
         meta.textContent = [song.key,song.bpm ? song.bpm + " BPM" : null].filter(Boolean).join(" · ") || "Arrangement";
         button.append(number,title,meta);
         button.addEventListener("click",async () => {
-          if (coverJumpPending || !state.live.bridgeConnected) return;
+          if (coverJumpPending || !state.macOnline || !state.live.bridgeConnected) return;
           coverJumpPending = true;
           renderSongCovers();
           try { await jumpTo(song,null); }
@@ -426,7 +429,7 @@
       const active = !!ctx && String(ctx.instanceId) === button.dataset.instanceId;
       button.classList.toggle("active",active);
       button.setAttribute("aria-current",active ? "true" : "false");
-      button.disabled = coverJumpPending || !state.live.bridgeConnected;
+      button.disabled = coverJumpPending || !state.macOnline || !state.live.bridgeConnected;
     });
   }
 
