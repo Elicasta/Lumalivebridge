@@ -26,7 +26,7 @@
     <header class="topbar">
       <div class="brand">
         <div class="brand-mark">L</div>
-        <div><h1>Luma Live</h1><p>Ableton performance control</p></div>
+        <div><h1>Luma Live</h1><p>CCF Production Systems · Performance remote</p></div>
       </div>
       <div class="status-wrap">
         <span id="status" class="status offline">MAC OFFLINE</span>
@@ -57,7 +57,7 @@
 
       <div class="perform-grid">
         <section class="card">
-          <div class="card-head"><h3>Scenes</h3><span id="sceneCount" class="muted">0 scenes</span></div>
+          <div class="card-head"><h3>Session scenes</h3><span id="sceneCount" class="muted">0 scenes</span></div>
           <div id="performScenes" class="perform-scenes"></div>
         </section>
 
@@ -88,6 +88,8 @@
           <button id="serviceLoadBtn" class="primary">Load Service</button>
         </div>
         <p id="serviceHelp" class="microcopy">You can load and sync a saved Luma Live setlist directly from the iPad.</p>
+        <div class="card-head setlist-heading"><h3>Song library</h3><span id="songCoverCount" class="muted">0 songs</span></div>
+        <div id="songCovers" class="song-covers" aria-label="Active service songs"></div>
         <div class="now-next">
           <article><span class="eyebrow">NOW</span><strong id="currentSection">—</strong></article>
           <article><span class="eyebrow">NEXT</span><strong id="nextSection">—</strong></article>
@@ -103,6 +105,7 @@
         </div>
       </section>
 
+      <details class="advanced-tools"><summary>Advanced controls</summary>
       <section class="card mixer-card">
         <div class="card-head"><div><span class="eyebrow">TRACK CONTROL</span><h3>Arrangement Mixer</h3></div><span class="muted">Volume · mute · solo</span></div>
         <div id="trackMixer" class="track-mixer"></div>
@@ -120,6 +123,7 @@
           <div class="command-preview-actions"><button id="commandCancelBtn">Cancel</button><button id="commandApplyBtn" class="primary">Apply</button></div>
         </div>
       </section>
+      </details>
     </section>
 
     <section class="page" data-page="busk">
