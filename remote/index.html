@@ -49,11 +49,12 @@
         <h2 id="currentScene">No active scene</h2>
         <p id="sceneMeta">Stopped · -- BPM</p>
         <div class="hero-actions">
-          <button id="playBtn" class="primary">▶ Play</button>
-          <button id="stopBtn">■ Stop</button>
-          <button id="stopAllBtn" class="danger">Stop Clips</button>
-          <button id="refreshBtn">Refresh</button>
+          <button id="previousSongBtn"><span aria-hidden="true">|◀</span>Previous</button>
+          <button id="playBtn" class="primary"><span aria-hidden="true">▶</span>Play</button>
+          <button id="stopBtn"><span aria-hidden="true">□</span>Stop</button>
+          <button id="nextSongBtn"><span aria-hidden="true">▶|</span>Next</button>
         </div>
+        <div class="secondary-transport"><button id="stopAllBtn" class="danger">Stop Clips</button><button id="refreshBtn">Refresh</button></div>
       </section>
 
       <div class="perform-grid">
@@ -79,11 +80,6 @@
       </div>
 
       <section class="card arrangement-card">
-        <div class="card-head">
-          <div><span class="eyebrow">ARRANGEMENT</span><h3 id="currentSong">No service loaded</h3></div>
-          <span id="songPosition" class="pill">—</span>
-        </div>
-        <p id="songMeta" class="muted">Choose a service below to enable song and section control.</p>
         <div class="service-loader">
           <select id="serviceSelect" aria-label="Service setlist"></select>
           <button id="serviceLoadBtn" class="primary">Load Service</button>
@@ -92,6 +88,12 @@
         <div class="card-head setlist-heading"><h3>Service songs</h3><span id="songCoverCount" class="muted">0 songs</span></div>
         <div id="songCovers" class="song-covers" aria-label="Active service songs"></div>
         <div class="song-performance-detail">
+        <div class="card-head">
+          <div><span class="eyebrow">NOW PLAYING</span><h3 id="currentSong">No service loaded</h3></div>
+          <div class="live-bpm"><strong id="songLiveBpm">—</strong><span>BPM</span><span id="songPosition" class="pill">—</span></div>
+        </div>
+        <p id="songMeta" class="muted">Choose a service below to enable song and section control.</p>
+
         <div class="song-live-progress" role="progressbar" aria-label="Song progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="songLiveProgress"></div></div>
         <p id="songEndingHint" class="microcopy">After this song: return to service.</p>
         <div class="now-next">
@@ -103,10 +105,7 @@
           <button id="nextSectionBtn" class="primary">Next Section →</button>
         </div>
         <div id="sectionGrid" class="section-grid"></div>
-        <div class="song-arrows">
-          <button id="previousSongBtn">← Previous Song</button>
-          <button id="nextSongBtn">Next Song →</button>
-        </div>
+
         </div>
       </section>
 
