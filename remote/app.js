@@ -23,9 +23,70 @@
     performSceneSignature: "",
     serviceSignature: "",
     songCoverSignature: "",
-    macOnline: false
+    macOnline: false,
+    performance: null,
+    pollInFlight: false,
+    controlGeneration: 0
   };
   const volumeTimers = new Map();
+
+  // PERFORMANCE_REDUCER_START
+function reducePerformance(previous, live, arrangement, now) {
+  const blank = {mode:"service",sample:null,completed:[],manual:null,reason:"Ready"};
+  const old = previous || blank;
+  const id = arrangement && arrangement.setlistId;
+  const base = old.setlistId === id ? old : {...blank,setlistId:id};
+  const songs = arrangement && Array.isArray(arrangement.songs) ? arrangement.songs : [];
+  if (!live || !live.bridgeConnected || !Number.isFinite(live.currentSongTime) || typeof live.isPlaying !== "boolean" || !id || (live.activeSetlistId && live.activeSetlistId !== id)) {
+    return {...base,sample:null,reason:"Waiting for live state"};
+  }
+  const beat = live.currentSongTime;
+  const playing = live.isPlaying;
+  const current = [...songs].reverse().find(s => beat >= s.startBeat && beat < s.endBeat);
+  const prior = base.sample;
+  const nextSample = {beat,playing,id:current ? current.instanceId : null,now,bpm:Number(live.tempo)||120};
+  let result = {...base,sample:nextSample};
+  const last = prior && songs.find(s => s.instanceId === prior.id);
+  const transition = last && (arrangement.transitions || []).find(t => t.fromInstanceId === last.instanceId);
+  const elapsed = prior ? (now-prior.now)/1000 : 0;
+  const allowance = prior ? Math.max(1,Math.max(prior.bpm,nextSample.bpm)*Math.max(0,elapsed)/60+0.75) : 0;
+  const continuous = prior && elapsed >= 0 && elapsed <= 3 && beat >= prior.beat && beat-prior.beat <= allowance;
+  // Hold can park at the next start, skipping the silent guard bar.
+  const parkedHold = !!(last && transition && transition.mode==="hold" && !playing && Number.isFinite(transition.nextStartBeat) && Math.abs(beat-transition.nextStartBeat)<0.05 && last.endBeat-prior.beat<=allowance && elapsed>=0 && elapsed<=3);
+  const crossed = !!(prior && prior.playing && last && prior.beat<last.endBeat && beat>=last.endBeat && (continuous||parkedHold) && (!transition||transition.mode!=="vamp"));
+  if(crossed) {
+    result.completed = [...new Set([...base.completed,last.instanceId])];
+    result.manual = null;
+    result.reason = last.title + " complete";
+    // Hold/end and silent gaps return to the service; continuous songs stay in Song Mode.
+    if(!playing || !current || (transition && ["hold","end"].includes(transition.mode))) {
+      return {...result,mode:"service"};
+    }
+  }
+  if (playing && current) {
+    const newPerformance = !prior || !prior.playing || prior.id!==current.instanceId;
+    if (newPerformance) {
+      result.completed = result.completed.filter(id=>id!==current.instanceId);
+      result.manual = null;
+    }
+    if (result.manual!=="service") {
+      result.mode="song";
+      result.reason="Playing";
+    }
+  } else if (playing && !current) {
+    result.mode="service";
+    result.reason=crossed ? result.reason : "Between songs";
+  } else if (prior && prior.playing && !crossed) {
+    result.reason="Stopped · service not advanced";
+  }
+  return result;
+}
+  // PERFORMANCE_REDUCER_END
+
+  function resetPerformanceSample() {
+    state.controlGeneration++;
+    if (state.performance) state.performance = {...state.performance,sample:null};
+  }
 
   function escapeHtml(value) {
     return String(value == null ? "" : value)
@@ -51,6 +112,7 @@
 
   function setStatus(macOnline, bridgeOnline) {
     state.macOnline = macOnline;
+    if ((!macOnline || !bridgeOnline) && state.performance) state.performance = {...state.performance,sample:null,reason:"Waiting for live state"};
     if (!macOnline || !bridgeOnline) document.querySelectorAll(".song-cover").forEach(button => { button.disabled = true; });
     $("status").textContent = macOnline ? "MAC CONNECTED" : "MAC OFFLINE";
     $("status").className = "status " + (macOnline ? "online" : "offline");
@@ -143,7 +205,10 @@
     state.songs = Array.isArray(source.songs) ? source.songs : state.songs;
     state.setlists = Array.isArray(source.setlists) ? source.setlists : state.setlists;
     if ("activeSetlistId" in source) state.activeSetlistId = source.activeSetlistId;
-    if ("arrangement" in source) state.arrangement = source.arrangement;
+    if ("arrangement" in source) {
+      if (state.arrangement?.setlistId !== source.arrangement?.setlistId) { state.performance = null; resetPerformanceSample(); }
+      state.arrangement = source.arrangement;
+    }
     renderPerform();
   }
 
@@ -198,6 +263,8 @@
 
   async function syncSetlist(id) {
     if (!id) return;
+    resetPerformanceSample();
+    state.performance = null;
     $("serviceLoadBtn").disabled = true;
     $("serviceLoadBtn").textContent = "Syncing…";
     showError("");
@@ -257,6 +324,7 @@
   }
 
   async function direct(command) {
+    if (["stop_playback","start_playback","fire_scene","stop_all_clips","fire_clip"].includes(command.type)) resetPerformanceSample();
     const data = await api("/api/direct", { method: "POST", body: { command } });
     if (data.state) {
       state.live = data.state;
@@ -267,6 +335,7 @@
 
   async function jumpTo(song, sectionId) {
     if (!song) return;
+    resetPerformanceSample();
     showError("");
     try {
       const data = await api("/api/jump", {
@@ -278,6 +347,9 @@
         }
       });
       if (data.state) state.live = data.state;
+      if (!sectionId) {
+        state.performance = {...(state.performance || {setlistId:state.arrangement?.setlistId,completed:[]}),mode:"song",manual:null,sample:null,reason:"Song selected"};
+      }
       renderAll();
       if (sectionId && state.live && state.live.queuedJump) {
         const section = (song.sections || []).find(item => item.id === sectionId);
@@ -426,7 +498,9 @@
       }
     }
     host.querySelectorAll(".song-cover").forEach(button => {
-      const active = !!ctx && String(ctx.instanceId) === button.dataset.instanceId;
+      const done = (state.performance?.completed || []).includes(button.dataset.instanceId);
+      const active = !done && !!ctx && String(ctx.instanceId) === button.dataset.instanceId;
+      button.classList.toggle("completed",done);
       button.classList.toggle("active",active);
       button.setAttribute("aria-current",active ? "true" : "false");
       button.disabled = coverJumpPending || !state.macOnline || !state.live.bridgeConnected;
@@ -671,12 +745,32 @@
     host.appendChild(grid);
   }
 
+  function renderPerformanceMode() {
+    const performance = state.performance || {mode:"service",reason:"Ready"};
+    const mode = performance.mode;
+    const panel = document.querySelector('[data-page="perform"]');
+    panel.dataset.performanceMode = mode;
+    $("performanceModeTitle").textContent = mode === "song" ? "Song Mode" : (state.arrangement?.title || "Service Mode");
+    $("performanceReason").textContent = performance.reason || "Ready";
+    $("serviceModeBtn").setAttribute("aria-pressed",String(mode==="service"));
+    $("songModeBtn").setAttribute("aria-pressed",String(mode==="song"));
+    const ctx=state.live.liveContext;
+    const progress=Math.round(Math.min(1,Math.max(0,Number(ctx?.progress)||0))*100);
+    $("songLiveProgress").style.width=progress+"%";
+    $("songLiveProgress").parentElement.setAttribute("aria-valuenow",String(progress));
+    const transition=(state.arrangement?.transitions||[]).find(t=>t.fromInstanceId===ctx?.instanceId);
+    const next=transition && placementByInstance(transition.toInstanceId);
+    const ending=transition?.mode;
+    $("songEndingHint").textContent=ending==="vamp" ? "Ending: vamp until released" : ending==="hold"||ending==="end" ? "Ending: return to service"+(next?" · Next: "+next.title:"") : next ? "Next programmed song: "+next.title : "Ending: return to service";
+  }
+
   function renderPerform() {
     renderCurrentScene();
     renderPerformScenes();
     renderServicePicker();
     renderArrangement();
     renderSongCovers();
+    renderPerformanceMode();
     renderMixer();
   }
 
@@ -720,6 +814,7 @@
     const value = String(text || "").trim();
     if (!value) return;
     $("commandBtn").disabled = true;
+    resetPerformanceSample();
     try {
       showError("");
       const data = await api("/api/command", { method: "POST", body: { text: value } });
@@ -737,16 +832,22 @@
   }
 
   async function refreshState() {
+    if (state.pollInFlight) return;
+    state.pollInFlight = true;
+    const generation = state.controlGeneration;
     try {
       const data = await api("/api/state");
+      if (generation !== state.controlGeneration) return;
       state.live = data.state || {};
+      state.performance = reducePerformance(state.performance,state.live,state.arrangement,Date.now());
       setStatus(true, !!state.live.bridgeConnected);
       renderAll();
       showError("");
     } catch (error) {
       setStatus(false, false);
+      renderPerformanceMode();
       showError(error.message);
-    }
+    } finally { state.pollInFlight = false; }
   }
 
   async function refreshLibrary() {
@@ -765,6 +866,15 @@
       document.querySelectorAll(".tab").forEach(item => item.classList.toggle("active", item === button));
       document.querySelectorAll(".page").forEach(page => page.classList.toggle("active", page.dataset.page === button.dataset.tab));
     });
+  });
+
+  $("serviceModeBtn").addEventListener("click", () => {
+    state.performance = {...(state.performance || {setlistId:state.arrangement?.setlistId,completed:[]}),mode:"service",manual:"service",reason:"Service view"};
+    renderPerformanceMode();
+  });
+  $("songModeBtn").addEventListener("click", () => {
+    state.performance = {...(state.performance || {setlistId:state.arrangement?.setlistId,completed:[]}),mode:"song",manual:null,reason:"Song view"};
+    renderPerformanceMode();
   });
 
   $("playBtn").addEventListener("click", () => direct({ type: "start_playback", args: {} }).catch(error => showError(error.message)));
