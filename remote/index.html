@@ -42,7 +42,8 @@
     <div id="error" class="error" hidden></div>
     <div id="notice" class="notice" hidden></div>
 
-    <section class="page active" data-page="perform">
+    <section class="page active" data-page="perform" data-performance-mode="service">
+      <section class="performance-mode-bar" aria-label="Performance view"><div><span class="eyebrow">LIVE WORKSPACE</span><h2 id="performanceModeTitle">Service Mode</h2><p id="performanceReason" class="muted" role="status">Ready</p></div><div class="performance-switch"><button id="serviceModeBtn" type="button" aria-pressed="true">Service</button><button id="songModeBtn" type="button" aria-pressed="false">Song</button></div></section>
       <section class="card hero-scene">
         <span class="eyebrow">CURRENT SCENE</span>
         <h2 id="currentScene">No active scene</h2>
@@ -88,8 +89,11 @@
           <button id="serviceLoadBtn" class="primary">Load Service</button>
         </div>
         <p id="serviceHelp" class="microcopy">You can load and sync a saved Luma Live setlist directly from the iPad.</p>
-        <div class="card-head setlist-heading"><h3>Song library</h3><span id="songCoverCount" class="muted">0 songs</span></div>
+        <div class="card-head setlist-heading"><h3>Service songs</h3><span id="songCoverCount" class="muted">0 songs</span></div>
         <div id="songCovers" class="song-covers" aria-label="Active service songs"></div>
+        <div class="song-performance-detail">
+        <div class="song-live-progress" role="progressbar" aria-label="Song progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="songLiveProgress"></div></div>
+        <p id="songEndingHint" class="microcopy">After this song: return to service.</p>
         <div class="now-next">
           <article><span class="eyebrow">NOW</span><strong id="currentSection">—</strong></article>
           <article><span class="eyebrow">NEXT</span><strong id="nextSection">—</strong></article>
@@ -102,6 +106,7 @@
         <div class="song-arrows">
           <button id="previousSongBtn">← Previous Song</button>
           <button id="nextSongBtn">Next Song →</button>
+        </div>
         </div>
       </section>
 
