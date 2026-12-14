@@ -485,12 +485,21 @@ function reducePerformance(previous, live, arrangement, now) {
         button.style.setProperty("--cover-accent",palette[1]);
         const number = document.createElement("span");
         number.className = "cover-number";
-        number.textContent = String(index + 1).padStart(2,"0");
+        number.textContent = "AD26 / " + String(index + 1).padStart(2,"0");
+        button.dataset.pattern = String(index % 3);
         const title = document.createElement("strong");
         title.textContent = song.title || "Untitled song";
         const meta = document.createElement("small");
         meta.textContent = [song.key,song.bpm ? song.bpm + " BPM" : null].filter(Boolean).join(" · ") || "Arrangement";
-        button.append(number,title,meta);
+        const art = document.createElement("div");
+        art.className = "cover-art";
+        art.append(number,title);
+        const footer = document.createElement("div");
+        footer.className = "cover-footer";
+        const status = document.createElement("span");
+        status.className = "cover-state";
+        footer.append(meta,status);
+        button.append(art,footer);
         button.addEventListener("click",async () => {
           if (coverJumpPending || !state.macOnline || !state.live.bridgeConnected) return;
           coverJumpPending = true;
@@ -510,6 +519,8 @@ function reducePerformance(previous, live, arrangement, now) {
     host.querySelectorAll(".song-cover").forEach(button => {
       const done = (state.performance?.completed || []).includes(button.dataset.instanceId);
       const active = !done && !!ctx && String(ctx.instanceId) === button.dataset.instanceId;
+      const next = !done && !active && (ctx?.nextSong?.instanceId === button.dataset.instanceId || (!ctx && songs.find(s=>!(state.performance?.completed||[]).includes(s.instanceId))?.instanceId === button.dataset.instanceId));
+      button.querySelector(".cover-state").textContent = done ? "COMPLETE" : active && state.live.isPlaying && state.performance?.manual !== "session" ? "NOW PLAYING" : active ? "SELECTED" : next ? "UP NEXT" : "READY";
       button.classList.toggle("completed",done);
       button.classList.toggle("active",active);
       button.setAttribute("aria-current",active ? "true" : "false");
@@ -760,7 +771,8 @@ function reducePerformance(previous, live, arrangement, now) {
     const mode = performance.mode;
     const panel = document.querySelector('[data-page="perform"]');
     panel.dataset.performanceMode = mode;
-    $("performanceModeTitle").textContent = mode === "song" ? "Song Mode" : (state.arrangement?.title || "Service Mode");
+    $("performanceModeTitle").textContent = state.arrangement?.title || "Live Service";
+    $("songLiveBpm").textContent = Number.isFinite(state.live.tempo) ? String(Math.round(state.live.tempo*10)/10) : "—";
     $("performanceReason").textContent = performance.reason || "Ready";
     $("serviceModeBtn").setAttribute("aria-pressed",String(mode==="service"));
     $("songModeBtn").setAttribute("aria-pressed",String(mode==="song"));
