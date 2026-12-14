@@ -112,3 +112,24 @@ button:disabled{opacity:.35;cursor:default}
 .pairing-card>small{display:block;margin-top:15px;color:#646a72;font-size:9px;line-height:1.5}
 @media(max-width:900px){.perform-grid{grid-template-columns:1fr}.hero-actions{grid-template-columns:repeat(2,1fr)}.mixer-row{grid-template-columns:25px minmax(90px,1fr) 44px 36px 36px;grid-template-areas:"num name value mute solo" ". slider slider slider slider"}.track-num{grid-area:num}.track-name{grid-area:name}.track-volume{grid-area:slider}.volume-value{grid-area:value}.mute{grid-area:mute}.solo{grid-area:solo}}
 @media(max-width:620px){.shell{padding-left:9px;padding-right:9px}.topbar{align-items:flex-start}.status-wrap{display:grid;justify-items:end}.hero-scene h2{font-size:42px}.perform-scenes{grid-template-columns:1fr}.now-next{grid-template-columns:1fr}.section-arrows,.song-arrows{grid-template-columns:1fr}.command-row{grid-template-columns:1fr 1fr}.command-row input{grid-column:1/-1}.command-preview{grid-template-columns:1fr}.hero-actions{grid-template-columns:1fr 1fr}}
+
+/* Apostolic Day performance edition: cover-style service navigation. */
+[data-page="perform"].active{display:flex;flex-direction:column}
+[data-page="perform"]>.hero-scene{order:0}
+[data-page="perform"]>.arrangement-card{order:1}
+[data-page="perform"]>.perform-grid{order:2}
+[data-page="perform"]>.advanced-tools{order:3}
+.hero-scene h2{font-size:clamp(30px,4.2vw,48px);line-height:1.05}
+.setlist-heading{margin-top:20px}
+.song-covers{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:12px 0 16px}
+.song-cover{isolation:isolate;position:relative;overflow:hidden;min-height:132px;display:flex;flex-direction:column;justify-content:flex-end;gap:5px;align-items:flex-start;text-align:left;padding:14px;border:1px solid #ffffff26;background:radial-gradient(ellipse at 95% 0%,var(--cover-accent) -45%,transparent 65%),linear-gradient(145deg,var(--cover-base),#101116);color:#fff}
+.song-cover::before{content:"";position:absolute;z-index:-1;inset:-60% -35% 5% 25%;transform:rotate(-22deg);background:repeating-linear-gradient(90deg,transparent 0 13px,#ffffff14 14px 15px);mask-image:linear-gradient(#000,transparent);pointer-events:none}
+.song-cover .cover-number{position:absolute;top:10px;left:14px;color:#fff;font-size:11px;letter-spacing:.15em;opacity:.85}
+.song-cover strong{font-size:clamp(15px,2vw,21px);line-height:1.1;overflow-wrap:anywhere}
+.song-cover small{color:#f2f3f5;font-size:11px;font-weight:600;opacity:.85}
+.song-cover.active{border:2px solid var(--cover-accent);box-shadow:inset 0 0 0 1px var(--cover-accent)}
+.song-cover.active::after{content:"CURRENT";position:absolute;top:10px;right:10px;font-size:9px;letter-spacing:.08em;color:#fff;background:#0008;border-radius:5px;padding:4px 6px}
+.song-cover:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.advanced-tools{margin-bottom:14px}
+.advanced-tools>summary{cursor:pointer;color:#b8bec7;padding:14px;border:1px solid #30343a;border-radius:12px;margin-bottom:10px;font-size:12px;font-weight:700}
+@media(max-width:620px){.song-covers{grid-template-columns:repeat(2,minmax(0,1fr))}.song-cover{min-height:120px;padding:12px}.song-cover.active::after{font-size:8px;right:5px}}
