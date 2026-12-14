@@ -133,3 +133,18 @@ button:disabled{opacity:.35;cursor:default}
 .advanced-tools{margin-bottom:14px}
 .advanced-tools>summary{cursor:pointer;color:#b8bec7;padding:14px;border:1px solid #30343a;border-radius:12px;margin-bottom:10px;font-size:12px;font-weight:700}
 @media(max-width:620px){.song-covers{grid-template-columns:repeat(2,minmax(0,1fr))}.song-cover{min-height:120px;padding:12px}.song-cover.active::after{font-size:8px;right:5px}}
+
+/* Service / Song workspace. Transport remains accessible in both modes. */
+.performance-mode-bar{order:-1;display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 14px;padding:14px 16px;border:1px solid #39323a;border-radius:15px;background:#19161b}
+.performance-mode-bar h2{margin:5px 0;font-size:clamp(19px,3vw,28px);letter-spacing:-.035em}
+.performance-mode-bar p{margin:0}
+.performance-switch{display:flex;gap:5px;flex-shrink:0}
+.performance-switch button{min-height:44px;padding:8px 14px}
+.performance-switch button[aria-pressed="true"]{background:#f2f3f4;color:#151515;border-color:white}
+[data-performance-mode="service"] .song-performance-detail{display:none}
+[data-performance-mode="song"] .service-loader,[data-performance-mode="song"] #serviceHelp,[data-performance-mode="song"] .setlist-heading,[data-performance-mode="song"] .song-covers,[data-performance-mode="song"]>.perform-grid{display:none}
+.song-live-progress{height:6px;border-radius:99px;overflow:hidden;background:#33343a;margin-top:18px}
+#songLiveProgress{height:100%;width:0;background:#ed525d;transition:width .3s linear}
+.song-cover.completed{border-color:#3a7451}
+.song-cover.completed::after{content:"COMPLETE";position:absolute;top:10px;right:8px;font-size:9px;font-weight:800;letter-spacing:.06em;color:#c9f4d3;background:#173624;border-radius:5px;padding:4px 6px}
+@media(max-width:620px){.performance-mode-bar{padding:10px}.performance-switch button{padding:6px 9px}}
