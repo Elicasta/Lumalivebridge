@@ -71,6 +71,21 @@ async fn manifest() -> Response {
     text_asset(REMOTE_MANIFEST, "application/manifest+json")
 }
 
+// Only these explicit local artwork files may be served; never accept arbitrary paths.
+async fn cover_art(Path(name): Path<String>) -> Response {
+    if !matches!(name.as_str(), "hineh.jpg" | "coritos.jpg" | "alabare.jpg" | "thank-god.jpg" | "worship.jpg" | "aleluya.jpg") {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    let Some(home) = std::env::var_os("HOME") else { return StatusCode::NOT_FOUND.into_response(); };
+    let path = std::path::PathBuf::from(home).join("Library/Application Support/com.eccreative.lumalive/covers").join(name);
+    let Ok(meta) = std::fs::metadata(&path) else { return StatusCode::NOT_FOUND.into_response(); };
+    if !meta.is_file() || meta.len() > 2_000_000 { return StatusCode::NOT_FOUND.into_response(); }
+    match std::fs::read(path) {
+        Ok(bytes) => ([(header::CONTENT_TYPE, "image/jpeg"), (header::CACHE_CONTROL, "no-cache")], bytes).into_response(),
+        Err(_) => StatusCode::NOT_FOUND.into_response(),
+    }
+}
+
 async fn service_worker() -> Response {
     text_asset(REMOTE_SW, "application/javascript; charset=utf-8")
 }
@@ -556,6 +571,7 @@ pub async fn run_server(state: AppState) -> anyhow::Result<()> {
         .route("/", get(index))
         .route("/app.js", get(app_js))
         .route("/styles.css", get(styles_css))
+        .route("/covers/:name", get(cover_art))
         .route("/manifest.webmanifest", get(manifest))
         .route("/sw.js", get(service_worker))
         .route("/health", get(health))
