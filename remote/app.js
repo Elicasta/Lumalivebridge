@@ -32,10 +32,24 @@
   const volumeTimers = new Map();
 
   // NATIVE_SESSION_START
+function coverSlug(title) {
+  const name=String(title||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+  if (/hineh/.test(name)) return "hineh";
+  if (/coritos|levanta tu bandera/.test(name)) return "coritos";
+  if (/alabare|alegria/.test(name)) return "alabare";
+  if (/thank god/.test(name)) return "thank-god";
+  if (/how great thou art|worship time|cuan grande/.test(name)) return "worship";
+  if (/\b(?:aleluya|alleluia|aleluia|hallelujah)\b/.test(name)) return "aleluya";
+  return null;
+}
+function isAleluyaScene(scene) {
+  return coverSlug(scene?.name)==="aleluya";
+}
 function discoverSessionSongs(live) {
   const scenes = Array.isArray(live?.scenes) ? live.scenes : [];
+  const aleluya20 = scenes.find(s=>s.index===19 && isAleluyaScene(s));
   const service = /^(preservice|pre-service|welcome|bible reading|scripture|specials|offering|meet and greet|preaching|altar call|announcements|prayer|service|intermission|break|dismissal)(?:\b|$)/i;
-  return scenes.filter(s => Number.isInteger(s.index) && typeof s.name==="string" && !/^\s*(tempo cue|bpm cue)\s*:/i.test(s.name) && !service.test(s.name.trim()) && (/\((?:[A-G][#b]?(?:m|maj|min)?)(?:\s*[·,]\s*\d+(?:\.\d+)?\s*BPM)?\)\s*$/i.test(s.name) || /^(introducci[oó]n|hineh ma tov|coritos de fuego|thank god i['’]m free|how great thou art|hallelujah)\b/i.test(s.name.trim()))).map(s=>{
+  return scenes.filter(s => Number.isInteger(s.index) && typeof s.name==="string" && !/^\s*(tempo cue|bpm cue)\s*:/i.test(s.name) && !service.test(s.name.trim()) && (!aleluya20 || !isAleluyaScene(s) || s.index===19 || s.name!==aleluya20.name) && (/\((?:[A-G][#b]?(?:m|maj|min)?)(?:\s*[·,]\s*\d+(?:\.\d+)?\s*BPM)?\)\s*$/i.test(s.name) || /^(introducci[oó]n|hineh ma tov|coritos de fuego|thank god i['’]m free|how great thou art|hallelujah|aleluya|alleluia|aleluia|alabar[eé]|alegr[ií]a)\b/i.test(s.name.trim()) || !!coverSlug(s.name))).map(s=>{
     const keyMatch=s.name.match(/\(([A-G][#b]?(?:m|maj|min)?)(?:\s*[·,]\s*\d+(?:\.\d+)?\s*BPM)?\)\s*$/i);
     const bpm=s.tempoEnabled && Number(s.tempo)>0 ? Number(s.tempo) : null;
     return {instanceId:"session:"+s.index+":"+s.name,sceneIndex:s.index,sceneName:s.name,title:s.name.replace(/\s+\((?:[A-G][#b]?(?:m|maj|min)?)(?:\s*[·,]\s*\d+(?:\.\d+)?\s*BPM)?\)\s*$/i,"").replace(/\s+\(standalone\)\s*$/i,""),key:keyMatch?keyMatch[1]:"",bpm};
@@ -548,7 +562,7 @@ function reducePerformance(previous, live, arrangement, now) {
     const songs = coverSongs();
     const ctx = state.live && state.live.liveContext;
     $("songCoverCount").textContent = songs.length + (songs.length === 1 ? " song" : " songs");
-    const signature = JSON.stringify(songs.map(s => [s.instanceId,s.title,s.key,s.bpm]));
+    const signature = JSON.stringify(songs.map(s => [s.instanceId,s.title,s.key,s.bpm,coverSlug(s.title)]));
     if (signature !== state.songCoverSignature) {
       state.songCoverSignature = signature;
       host.replaceChildren();
@@ -564,7 +578,7 @@ function reducePerformance(previous, live, arrangement, now) {
         button.style.setProperty("--cover-accent",palette[1]);
         const number = document.createElement("span");
         number.className = "cover-number";
-        number.textContent = "AD26 / " + String(index + 1).padStart(2,"0");
+        number.textContent = nativeMode() ? "SCENE " + String(song.sceneIndex+1).padStart(2,"0") : "AD26 / " + String(index + 1).padStart(2,"0");
         button.dataset.pattern = String(index % 3);
         const title = document.createElement("strong");
         title.textContent = song.title || "Untitled song";
@@ -573,11 +587,21 @@ function reducePerformance(previous, live, arrangement, now) {
         const art = document.createElement("div");
         art.className = "cover-art";
         art.append(number,title);
+        const slug=coverSlug(song.title);
+        if(slug){
+          const image=document.createElement("img");
+          image.className="cover-image";image.alt="";image.decoding="async";
+          image.addEventListener("load",()=>art.classList.add("has-artwork"));
+          image.addEventListener("error",()=>{art.classList.remove("has-artwork");image.remove();});
+          image.src="/covers/"+slug+".jpg";art.prepend(image);
+        }
+        button.setAttribute("aria-label",song.title+(nativeMode()?" · Scene "+(song.sceneIndex+1):""));
         const footer = document.createElement("div");
         footer.className = "cover-footer";
         const status = document.createElement("span");
         status.className = "cover-state";
-        footer.append(meta,status);
+        const caption=document.createElement("span");caption.className="cover-caption";caption.textContent=song.title;
+        footer.append(caption,meta,status);
         button.append(art,footer);
         button.addEventListener("click",async () => {
           if (nativeMode()) { await launchNativeSong(song); return; }
