@@ -13,6 +13,7 @@ fn client() -> Result<Client, String> {
 }
 
 pub async fn health_info() -> Result<Value, String> {
+    if crate::production_midi::enabled() { return Err("Max adapter disabled in Production MIDI mode".into()); }
     let response = client()?
         .get(format!("{BRIDGE_BASE}/health"))
         .send()
@@ -35,6 +36,7 @@ pub async fn health() -> bool {
 }
 
 pub async fn state() -> Result<Value, String> {
+    if crate::production_midi::enabled() { return Err("Max adapter disabled in Production MIDI mode".into()); }
     let response = client()?
         .get(format!("{BRIDGE_BASE}/api/state"))
         .send()
@@ -55,6 +57,7 @@ pub async fn state() -> Result<Value, String> {
 }
 
 pub async fn command(command: Value) -> Result<Value, String> {
+    if crate::production_midi::enabled() { return Err("Max adapter disabled in Production MIDI mode".into()); }
     let response = client()?
         .post(format!("{BRIDGE_BASE}/api/direct"))
         .json(&json!({ "command": command }))
