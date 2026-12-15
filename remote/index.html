@@ -44,6 +44,13 @@
 
     <section class="page active" data-page="perform" data-performance-mode="service">
       <section class="performance-mode-bar" aria-label="Performance view"><div><span class="eyebrow">LIVE WORKSPACE</span><h2 id="performanceModeTitle">Service Mode</h2><p id="performanceReason" class="muted" role="status">Ready</p></div><div class="performance-switch"><button id="serviceModeBtn" type="button" aria-pressed="true">Service</button><button id="songModeBtn" type="button" aria-pressed="false">Song</button></div></section>
+      <section class="safety-controls" aria-label="Immediate service controls"><button id="welcomeSafetyBtn" type="button" class="safety-welcome">SAFETY · WELCOME<small>Stop clips &amp; launch Welcome</small></button><button id="keepClickBtn" type="button" class="keep-click">STOP TRACKS + CLICK<small id="clickState">CLICK OFF</small></button></section>
+        <section class="card service-cue-card">
+          <div class="card-head"><h3>Service cues</h3><span id="sceneCount" class="muted">0 scenes</span></div>
+          <div id="performScenes" class="perform-scenes"></div>
+          <details id="tempoSceneDetails" class="tempo-scene-details" hidden><summary>Tempo cue scenes</summary><div id="tempoScenes" class="perform-scenes"></div></details>
+        </section>
+
       <section class="card hero-scene">
         <span class="eyebrow">CURRENT SCENE</span>
         <h2 id="currentScene">No active scene</h2>
@@ -58,12 +65,6 @@
       </section>
 
       <div class="perform-grid">
-        <section class="card">
-          <div class="card-head"><h3>Session scenes</h3><span id="sceneCount" class="muted">0 scenes</span></div>
-          <div id="performScenes" class="perform-scenes"></div>
-          <details id="tempoSceneDetails" class="tempo-scene-details" hidden><summary>Tempo cue scenes</summary><div id="tempoScenes" class="perform-scenes"></div></details>
-        </section>
-
         <section class="card tempo-card">
           <span class="eyebrow">LIVE TEMPO</span>
           <div class="tempo-number"><strong id="tempo">--</strong><span>BPM</span></div>
