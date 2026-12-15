@@ -1361,7 +1361,10 @@
     renderRuntime();
   }
 
+  let livePollPending = false;
   async function loadLive() {
+    if (livePollPending) return;
+    livePollPending = true;
     try {
       const live = await invoke("get_live_state");
       state.live = live || {};
@@ -1372,7 +1375,7 @@
     } catch (_) {
       state.live = { bridgeConnected: false };
       renderLive();
-    }
+    } finally { livePollPending = false; }
   }
 
   $("newSong").addEventListener("click", () => {
@@ -1860,7 +1863,7 @@
 
   Promise.all([loadLibrary(), loadPackageStatuses(), loadRuntime(), loadLive(), loadPairingCode()]).catch((error) => showError(error));
   setInterval(() => loadRuntime().catch(() => {}), 2500);
-  setInterval(() => loadLive().catch(() => {}), 750);
+  setInterval(() => loadLive().catch(() => {}), 1200);
   // The iPad plain-language surface can mutate the same SQLite library.
   // Refresh the desktop lists without requiring a relaunch.
   setInterval(() => loadLibrary().catch(() => {}), 4000);
