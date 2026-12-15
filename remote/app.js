@@ -26,9 +26,49 @@
     macOnline: false,
     performance: null,
     pollInFlight: false,
-    controlGeneration: 0
+    controlGeneration: 0,
+    nativeSession: null
   };
   const volumeTimers = new Map();
+
+  // NATIVE_SESSION_START
+function discoverSessionSongs(live) {
+  const scenes = Array.isArray(live?.scenes) ? live.scenes : [];
+  const service = /^(preservice|pre-service|welcome|bible reading|scripture|specials|offering|meet and greet|preaching|altar call|announcements|prayer|service|intermission|break|dismissal)(?:\b|$)/i;
+  return scenes.filter(s => Number.isInteger(s.index) && typeof s.name==="string" && !/^\s*(tempo cue|bpm cue)\s*:/i.test(s.name) && !service.test(s.name.trim()) && (/\((?:[A-G][#b]?(?:m|maj|min)?)(?:\s*[·,]\s*\d+(?:\.\d+)?\s*BPM)?\)\s*$/i.test(s.name) || /^(introducci[oó]n|hineh ma tov|coritos de fuego|thank god i['’]m free|how great thou art|hallelujah)\b/i.test(s.name.trim()))).map(s=>{
+    const keyMatch=s.name.match(/\(([A-G][#b]?(?:m|maj|min)?)(?:\s*[·,]\s*\d+(?:\.\d+)?\s*BPM)?\)\s*$/i);
+    const bpm=s.tempoEnabled && Number(s.tempo)>0 ? Number(s.tempo) : null;
+    return {instanceId:"session:"+s.index+":"+s.name,sceneIndex:s.index,sceneName:s.name,title:s.name.replace(/\s+\((?:[A-G][#b]?(?:m|maj|min)?)(?:\s*[·,]\s*\d+(?:\.\d+)?\s*BPM)?\)\s*$/i,"").replace(/\s+\(standalone\)\s*$/i,""),key:keyMatch?keyMatch[1]:"",bpm};
+  });
+}
+function reduceNativeSession(old,live,songs) {
+  const base=old||{mode:"service",selected:null,observed:null,misses:0,completed:[],reason:"Ready"};
+  if (!live?.bridgeConnected || typeof live.isPlaying!=="boolean" || !Array.isArray(live.tracks)) return {...base,mode:"service",observed:null,misses:0,reason:"Waiting for live state"};
+  const known=new Set(songs.map(s=>s.instanceId));
+  const clean={...base,completed:base.completed.filter(id=>known.has(id)),selected:known.has(base.selected)?base.selected:null};
+  if (!live.isPlaying) return {...clean,mode:"service",observed:null,misses:0,reason:base.observed?"Transport stopped · service not advanced":clean.reason==="Waiting for live state"?"Ready":clean.reason};
+  // Ignore the retained slot selection of a stopped transport, and prefer a
+  // unique actively playing song scene rather than the first track's slot.
+  const counts=songs.map(s=>({id:s.instanceId,n:live.tracks.filter(t=>t.playingSlotIndex===s.sceneIndex).length})).filter(s=>s.n>0).sort((a,b)=>b.n-a.n);
+  const active=counts.length && (counts.length===1 || counts[0].n>counts[1].n) ? counts[0].id : null;
+  if(active){
+    return {...clean,mode:clean.manualService&&clean.selected===active?"service":"song",selected:active,observed:active,misses:0,completed:clean.completed.filter(id=>id!==active),reason:"Playing"};
+  }
+  if(clean.observed){
+    const misses=clean.misses+1;
+    if(misses<2) return {...clean,misses};
+    // Clip activity ended while transport runs. Return to service; no next
+    // scene is fired, and no completion is asserted after an explicit stop.
+    return {...clean,mode:"service",observed:null,misses:0,manualService:false,completed:[...new Set([...clean.completed,clean.observed])],reason:"Song clips ended · service ready"};
+  }
+  return {...clean,mode:"service",reason:"Service ready"};
+}
+  // NATIVE_SESSION_END
+
+  function nativeSongs() { return state.arrangement ? [] : discoverSessionSongs(state.live); }
+  function nativeMode() { return !state.arrangement; }
+  function coverSongs() { return state.arrangement?.songs || nativeSongs(); }
+  function nativeSelection() { return nativeSongs().find(song => song.instanceId === state.nativeSession?.selected) || null; }
 
   // PERFORMANCE_REDUCER_START
 function reducePerformance(previous, live, arrangement, now) {
@@ -114,6 +154,7 @@ function reducePerformance(previous, live, arrangement, now) {
 
   function setStatus(macOnline, bridgeOnline) {
     state.macOnline = macOnline;
+    if ((!macOnline || !bridgeOnline) && state.nativeSession) state.nativeSession = reduceNativeSession(state.nativeSession,null,nativeSongs());
     if ((!macOnline || !bridgeOnline) && state.performance) state.performance = {...state.performance,sample:null,reason:"Waiting for live state"};
     if (!macOnline || !bridgeOnline) document.querySelectorAll(".song-cover").forEach(button => { button.disabled = true; });
     $("status").textContent = macOnline ? "MAC CONNECTED" : "MAC OFFLINE";
@@ -256,7 +297,7 @@ function reducePerformance(previous, live, arrangement, now) {
     const selected = select.value;
     $("serviceLoadBtn").disabled = !selected;
     $("serviceLoadBtn").textContent = selected && selected === state.activeSetlistId ? "Resync Service" : "Load Service";
-    $("serviceHelp").textContent = state.setlists.length
+    $("serviceHelp").textContent = !state.arrangement && nativeSongs().length ? "Using existing Ableton Session scenes. No sync or rebuild required." : state.setlists.length
       ? (state.activeSetlistId
           ? "Active service is synced from the Luma Live library. Choose another service any time."
           : "Choose a saved service and Luma Live will sync its song and section locators into Ableton.")
@@ -265,6 +306,7 @@ function reducePerformance(previous, live, arrangement, now) {
 
   async function syncSetlist(id) {
     if (!id) return;
+    if (!confirm("Sync this saved Luma Live setlist and configure Ableton locators? Existing Session scenes do not require syncing.")) return;
     resetPerformanceSample();
     state.performance = null;
     $("serviceLoadBtn").disabled = true;
@@ -299,6 +341,7 @@ function reducePerformance(previous, live, arrangement, now) {
   }
 
   function activeScene() {
+    if (state.live.activeSceneIndex == null) return null;
     const scenes = Array.isArray(state.live.scenes) ? state.live.scenes : [];
     return scenes.find(scene => Number(scene.index) === Number(state.live.activeSceneIndex)) || null;
   }
@@ -330,6 +373,9 @@ function reducePerformance(previous, live, arrangement, now) {
     if (changesPlayback) resetPerformanceSample();
     const data = await api("/api/direct", { method: "POST", body: { command } });
     if (changesPlayback) resetPerformanceSample();
+    if(nativeMode() && ["stop_playback","stop_all_clips","fire_scene","fire_clip"].includes(command.type)) {
+      state.nativeSession={...(state.nativeSession||{completed:[]}),mode:"service",observed:null,misses:0,reason:command.type==="stop_playback"||command.type==="stop_all_clips"?"Stopped · service not advanced":"Service scene selected"};
+    }
     if (["fire_scene","fire_clip"].includes(command.type)) {
       state.performance = {...(state.performance || {setlistId:state.arrangement?.setlistId,completed:[]}),mode:"service",manual:"session",sample:null,reason:"Session scene selected"};
     } else if (command.type === "stop_playback" && state.performance) {
@@ -377,6 +423,13 @@ function reducePerformance(previous, live, arrangement, now) {
   }
 
   async function jumpAdjacentSong(direction) {
+    if (nativeMode()) {
+      const songs=nativeSongs();
+      const index=songs.findIndex(s=>s.instanceId===state.nativeSession?.selected);
+      const target=songs[index+direction];
+      if(target) await launchNativeSong(target);
+      return;
+    }
     const ctx = state.live && state.live.liveContext;
     if (!ctx) {
       const first = state.arrangement && state.arrangement.songs && state.arrangement.songs[0];
@@ -419,7 +472,18 @@ function reducePerformance(previous, live, arrangement, now) {
   }
 
   function renderPerformScenes() {
-    const scenes = Array.isArray(state.live.scenes) ? state.live.scenes : [];
+    const allScenes = Array.isArray(state.live.scenes) ? state.live.scenes : [];
+    const songIndices = new Set(nativeSongs().map(song=>song.sceneIndex));
+    const scenes = allScenes.filter(scene=>!songIndices.has(scene.index) && !/^\s*(tempo cue|bpm cue)\s*:/i.test(scene.name||""));
+    const tempoScenes=allScenes.filter(scene=>/^\s*(tempo cue|bpm cue)\s*:/i.test(scene.name||""));
+    const tempoHost=$("tempoScenes");
+    const tempoSig=JSON.stringify(tempoScenes.map(s=>[s.index,s.name]));
+    if(tempoHost.dataset.signature!==tempoSig){
+      tempoHost.dataset.signature=tempoSig;tempoHost.replaceChildren();
+      tempoScenes.forEach(scene=>{const b=document.createElement("button");b.className="perform-scene";b.textContent=scene.name;b.dataset.sceneIndex=scene.index;b.addEventListener("click",()=>direct({type:"fire_scene",args:{scene:{name:scene.name}}}).catch(e=>showError(e.message)));tempoHost.append(b);});
+    }
+    $("tempoSceneDetails").hidden=!tempoScenes.length;
+    tempoHost.querySelectorAll("button").forEach(b=>b.disabled=!state.macOnline||!state.live.bridgeConnected);
     $("sceneCount").textContent = scenes.length + " scene" + (scenes.length === 1 ? "" : "s");
     const host = $("performScenes");
     const signature = scenes.map((scene, index) => [
@@ -453,7 +517,8 @@ function reducePerformance(previous, live, arrangement, now) {
     }
 
     host.querySelectorAll(".perform-scene").forEach(button => {
-      button.classList.toggle("active", Number(button.dataset.sceneIndex) === Number(state.live.activeSceneIndex));
+      button.classList.toggle("active", state.live.activeSceneIndex != null && Number(button.dataset.sceneIndex) === Number(state.live.activeSceneIndex));
+      button.disabled = !state.macOnline || !state.live.bridgeConnected;
     });
   }
 
@@ -464,9 +529,22 @@ function reducePerformance(previous, live, arrangement, now) {
     ["#432b1c", "#ffb471"], ["#282a37", "#a8b9e4"]
   ];
   let coverJumpPending = false;
+  async function launchNativeSong(song) {
+    if (coverJumpPending || !state.macOnline || !state.live.bridgeConnected) return;
+    const matches=(state.live.scenes||[]).filter(s=>s.name===song.sceneName);
+    if(matches.length!==1 || matches[0].index!==song.sceneIndex) return showError("Scene mapping changed. Refresh before launching.");
+    coverJumpPending=true;renderSongCovers();
+    try {
+      await direct({type:"fire_scene",args:{scene:{name:song.sceneName}}});
+      state.nativeSession={...(state.nativeSession||{completed:[]}),selected:song.instanceId,observed:null,misses:0,mode:"song",manualService:false,reason:"Scene launched · waiting for playback"};
+      state.nativeSession.completed=state.nativeSession.completed.filter(id=>id!==song.instanceId);
+      renderPerform();
+    } catch(error){showError(error.message+" · Check Ableton before retrying.");}
+    finally {coverJumpPending=false;renderSongCovers();}
+  }
   function renderSongCovers() {
     const host = $("songCovers");
-    const songs = state.arrangement && Array.isArray(state.arrangement.songs) ? state.arrangement.songs : [];
+    const songs = coverSongs();
     const ctx = state.live && state.live.liveContext;
     $("songCoverCount").textContent = songs.length + (songs.length === 1 ? " song" : " songs");
     const signature = JSON.stringify(songs.map(s => [s.instanceId,s.title,s.key,s.bpm]));
@@ -490,7 +568,7 @@ function reducePerformance(previous, live, arrangement, now) {
         const title = document.createElement("strong");
         title.textContent = song.title || "Untitled song";
         const meta = document.createElement("small");
-        meta.textContent = [song.key,song.bpm ? song.bpm + " BPM" : null].filter(Boolean).join(" · ") || "Arrangement";
+        meta.textContent = [song.key,song.bpm ? song.bpm + " BPM" : null].filter(Boolean).join(" · ") || (nativeMode()?"Session scene":"Arrangement");
         const art = document.createElement("div");
         art.className = "cover-art";
         art.append(number,title);
@@ -501,6 +579,7 @@ function reducePerformance(previous, live, arrangement, now) {
         footer.append(meta,status);
         button.append(art,footer);
         button.addEventListener("click",async () => {
+          if (nativeMode()) { await launchNativeSong(song); return; }
           if (coverJumpPending || !state.macOnline || !state.live.bridgeConnected) return;
           coverJumpPending = true;
           renderSongCovers();
@@ -512,15 +591,20 @@ function reducePerformance(previous, live, arrangement, now) {
       if (!songs.length) {
         const empty = document.createElement("p");
         empty.className = "muted";
-        empty.textContent = "Load a saved service to show its songs.";
+        empty.textContent = "No recognized song scenes. Session scenes remain available below.";
         host.append(empty);
       }
     }
     host.querySelectorAll(".song-cover").forEach(button => {
-      const done = (state.performance?.completed || []).includes(button.dataset.instanceId);
-      const active = !done && !!ctx && String(ctx.instanceId) === button.dataset.instanceId;
-      const next = !done && !active && (ctx?.nextSong?.instanceId === button.dataset.instanceId || (!ctx && songs.find(s=>!(state.performance?.completed||[]).includes(s.instanceId))?.instanceId === button.dataset.instanceId));
-      button.querySelector(".cover-state").textContent = done ? "COMPLETE" : active && state.live.isPlaying && state.performance?.manual !== "session" ? "NOW PLAYING" : active ? "SELECTED" : next ? "UP NEXT" : "READY";
+      const native=nativeMode();
+      const perf=native?state.nativeSession:state.performance;
+      const done=(perf?.completed||[]).includes(button.dataset.instanceId);
+      const selected=native?perf?.selected:ctx?.instanceId;
+      const active=!done && selected===button.dataset.instanceId && (!native || perf?.mode==="song");
+      const selectedIndex=songs.findIndex(s=>s.instanceId===selected);
+      const next=!done&&!active&&(native?songs.slice(selectedIndex+1).find(s=>!(perf?.completed||[]).includes(s.instanceId))?.instanceId===button.dataset.instanceId:ctx?.nextSong?.instanceId===button.dataset.instanceId||(!ctx&&songs.find(s=>!(perf?.completed||[]).includes(s.instanceId))?.instanceId===button.dataset.instanceId));
+      const playing=native?perf?.observed===button.dataset.instanceId&&state.live.isPlaying:state.live.isPlaying&&state.performance?.manual!=="session";
+      button.querySelector(".cover-state").textContent=done?"COMPLETE":active&&playing?"NOW PLAYING":active?"SELECTED":next?"UP NEXT":"READY";
       button.classList.toggle("completed",done);
       button.classList.toggle("active",active);
       button.setAttribute("aria-current",active ? "true" : "false");
@@ -529,6 +613,15 @@ function reducePerformance(previous, live, arrangement, now) {
   }
 
   function renderArrangement() {
+    if(nativeMode()) {
+      const songs=nativeSongs(),song=nativeSelection(),index=songs.findIndex(s=>s.instanceId===song?.instanceId);
+      $("currentSong").textContent=song?.title||"Choose a song";
+      $("songMeta").textContent=song?"Session scene "+(song.sceneIndex+1)+(song.key?" · "+song.key:""):"Existing Ableton scenes";
+      $("songPosition").textContent=index>=0?"Song "+(index+1)+" / "+songs.length:"—";
+      $("previousSongBtn").disabled=index<=0||!state.live.bridgeConnected;
+      $("nextSongBtn").disabled=index>=songs.length-1||!state.live.bridgeConnected;
+      return;
+    }
     const ctx = state.live && state.live.liveContext;
     const arrangement = state.arrangement;
     const firstPlacement = arrangement && arrangement.songs && arrangement.songs[0] ? arrangement.songs[0] : null;
@@ -767,11 +860,13 @@ function reducePerformance(previous, live, arrangement, now) {
   }
 
   function renderPerformanceMode() {
-    const performance = state.performance || {mode:"service",reason:"Ready"};
+    const native=nativeMode();
+    const performance = (native?state.nativeSession:state.performance) || {mode:"service",reason:"Ready"};
     const mode = performance.mode;
     const panel = document.querySelector('[data-page="perform"]');
     panel.dataset.performanceMode = mode;
-    $("performanceModeTitle").textContent = state.arrangement?.title || "Live Service";
+    panel.dataset.source = native?"session":"arrangement";
+    $("performanceModeTitle").textContent = state.arrangement?.title || (nativeSongs().some(s=>/introducci[oó]n.*hineh/i.test(s.title))&&nativeSongs().some(s=>/coritos/i.test(s.title))?"All Nations Sunday":"Live Service");
     $("songLiveBpm").textContent = Number.isFinite(state.live.tempo) ? String(Math.round(state.live.tempo*10)/10) : "—";
     $("performanceReason").textContent = performance.reason || "Ready";
     $("serviceModeBtn").setAttribute("aria-pressed",String(mode==="service"));
@@ -783,6 +878,7 @@ function reducePerformance(previous, live, arrangement, now) {
     const transition=(state.arrangement?.transitions||[]).find(t=>t.fromInstanceId===ctx?.instanceId);
     const next=transition && placementByInstance(transition.toInstanceId);
     const ending=transition?.mode;
+    if(native){ $("songEndingHint").textContent="Session playback · returns to service when clips end"; return; }
     $("songEndingHint").textContent=ending==="vamp" ? "Ending: vamp until released" : ending==="hold"||ending==="end" ? "Ending: return to service"+(next?" · Next: "+next.title:"") : next ? "Next programmed song: "+next.title : "Ending: return to service";
   }
 
@@ -861,7 +957,8 @@ function reducePerformance(previous, live, arrangement, now) {
       const data = await api("/api/state");
       if (generation !== state.controlGeneration) return;
       state.live = data.state || {};
-      state.performance = reducePerformance(state.performance,state.live,state.arrangement,Date.now());
+      if(nativeMode()) state.nativeSession=reduceNativeSession(state.nativeSession,state.live,nativeSongs());
+      else state.performance = reducePerformance(state.performance,state.live,state.arrangement,Date.now());
       setStatus(true, !!state.live.bridgeConnected);
       renderAll();
       showError("");
@@ -891,10 +988,12 @@ function reducePerformance(previous, live, arrangement, now) {
   });
 
   $("serviceModeBtn").addEventListener("click", () => {
+    if(nativeMode()){state.nativeSession={...(state.nativeSession||{completed:[]}),mode:"service",manualService:true,reason:"Service view"};renderPerformanceMode();return;}
     state.performance = {...(state.performance || {setlistId:state.arrangement?.setlistId,completed:[]}),mode:"service",manual:state.performance?.manual==="session"?"session":"service",reason:"Service view"};
     renderPerformanceMode();
   });
   $("songModeBtn").addEventListener("click", () => {
+    if(nativeMode()){if(nativeSelection())state.nativeSession={...state.nativeSession,mode:"song",manualService:false,reason:"Song view"};renderPerformanceMode();return;}
     state.performance = {...(state.performance || {setlistId:state.arrangement?.setlistId,completed:[]}),mode:"song",manual:null,reason:"Song view"};
     renderPerformanceMode();
   });
@@ -965,6 +1064,6 @@ function reducePerformance(previous, live, arrangement, now) {
     Promise.all([refreshLibrary(), refreshState()]).catch(() => {});
   }
 
-  setInterval(() => { if (token) refreshState().catch(() => {}); }, 700);
+  setInterval(() => { if (token) refreshState().catch(() => {}); }, 1000);
   setInterval(() => { if (token) refreshLibrary().catch(() => {}); }, 5000);
 })();
