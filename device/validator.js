@@ -135,6 +135,8 @@ function validateCommand(input, options = {}) {
       break;
 
     case "stop_all_clips":
+    case "stop_tracks_keep_click":
+    case "safety_welcome":
     case "refresh_session":
       normalized = {};
       break;
