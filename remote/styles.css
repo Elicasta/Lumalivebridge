@@ -197,3 +197,11 @@ button:disabled{opacity:.35;cursor:default}
 [data-source="session"] .song-live-progress,[data-source="session"] .now-next,[data-source="session"] .section-arrows,[data-source="session"] .section-grid{display:none}
 [data-source="session"][data-performance-mode="song"]>.perform-grid{display:grid}
 .tempo-scene-details{margin-top:14px;border-top:1px solid #34343a;padding-top:12px}.tempo-scene-details summary{cursor:pointer;color:#bcbcc4;margin-bottom:10px}
+
+/* Original album art: retain the title and scene number even at small sizes. */
+.cover-art .cover-image{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;opacity:0;background:#151518;z-index:0}
+.cover-art.has-artwork .cover-image{opacity:1}
+.cover-art.has-artwork{aspect-ratio:1/1;padding:0}
+.cover-art.has-artwork::before,.cover-art.has-artwork>strong,.cover-art.has-artwork>.cover-number{display:none}
+.cover-caption{font-size:clamp(10px,1.35vw,14px);font-weight:750;line-height:1.2;color:#fff;overflow-wrap:anywhere}
+.cover-art:not(.has-artwork)+.cover-footer .cover-caption{display:none}
