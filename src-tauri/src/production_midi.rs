@@ -20,7 +20,7 @@ struct Scene { number:u8, name:String, kind:String }
 struct Profile { scenes:Vec<Scene> }
 impl Default for Profile {
     fn default()->Self {
-        let names=[(1,"Preservice","service"),(2,"Tempo Cue: Introducción / Hineh","tempo"),(3,"Introducción → Hineh Ma Tov","song"),(4,"Tempo Cue: Hineh","tempo"),(5,"Hineh Ma Tov","song"),(6,"Welcome","service"),(7,"Bible Reading","service"),(8,"Tempo Cue: Coritos de Fuego","tempo"),(9,"Coritos de Fuego","song"),(10,"Specials","service"),(12,"Thank God I'm Free","song"),(15,"How Great Thou Art","song"),(20,"Aleluya","song")];
+        let names=[(1,"Preservice","service"),(2,"Tempo Cue: Introducción / Hineh","tempo"),(3,"Introducción → Hineh Ma Tov","song"),(4,"Tempo Cue: Hineh","tempo"),(5,"Hineh Ma Tov","song"),(6,"Welcome","service"),(7,"Bible Reading","service"),(8,"Tempo Cue: Coritos de Fuego","tempo"),(9,"Coritos de Fuego","song"),(10,"Specials","service"),(11,"Tempo Cue: Thank God I’m Free","tempo"),(12,"Thank God I’m Free","song"),(13,"Tempo Cue: How Great Thou Art","tempo"),(15,"How Great Thou Art","song"),(16,"Offering","service"),(17,"Meet and Greet","service"),(18,"Preaching","service"),(19,"Altar Call","service"),(20,"Aleluya","song")];
         Self { scenes:(1..=20).map(|number| {
             let (name,kind)=names.iter().find(|x|x.0==number).map(|x|(x.1.to_owned(),x.2.to_owned())).unwrap_or((format!("Unassigned scene {number}"),"unused".into()));
             Scene{number,name,kind}
@@ -172,7 +172,7 @@ pub fn request(input:Value)->Result<Value,String>{
 #[cfg(test)]
 mod tests{
     use super::*;
-    #[test]fn mapping_isolated(){let p=Profile::default();assert_eq!(scene_note(20).unwrap(),55);assert_eq!(command_notes("welcome",None,&p).unwrap(),vec![62,41]);assert_eq!(command_notes("stop_clips",None,&p).unwrap(),vec![62]);assert!(command_notes("scene",Some(11),&p).is_err());assert!(!is_port("LumaRig Cues",CONTROL));assert!(is_port("IAC Driver LumaLive Control",CONTROL));}
+    #[test]fn mapping_isolated(){let p=Profile::default();assert_eq!(scene_note(20).unwrap(),55);assert_eq!(command_notes("welcome",None,&p).unwrap(),vec![62,41]);assert_eq!(command_notes("stop_clips",None,&p).unwrap(),vec![62]);assert!(command_notes("scene",Some(14),&p).is_err());assert!(!is_port("LumaRig Cues",CONTROL));assert!(is_port("IAC Driver LumaLive Control",CONTROL));}
     #[test]fn feedback_scoped(){let mut p=Production{profile:Profile::default(),armed:true,feedback_ready:true,selected:Some(3),mode:"song",last:String::new(),last_sent:None,revision:0};feedback_message(&mut p,&[0x9c,82,127]);feedback_message(&mut p,&[0x9d,84,127]);feedback_message(&mut p,&[0x9d,82,0]);assert_eq!(p.mode,"song");feedback_message(&mut p,&[0x9d,82,127]);assert_eq!(p.mode,"service");assert!(p.selected.is_none());}
     #[test]fn profile_rejects_duplicate_welcome(){let mut p=Profile::default();p.scenes[0].name="Welcome".into();assert!(p.validate().is_err());}
 }
