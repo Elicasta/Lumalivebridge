@@ -32,6 +32,17 @@
   const volumeTimers = new Map();
 
   // NATIVE_SESSION_START
+function serviceCueColor(name) {
+  // AD2026-Performance-Pads-v2.1-True-Red.json, Service/Specials/Preaching banks.
+  const colors={"preservice":"#4435b9","welcome":"#ffc565","bible reading":"#2863ff","specials":"#ff9e2f","offering":"#be4c19","meet and greet":"#ffc565","preaching":"#ff9e2f","altar call":"#be4c19","announcements":"#18bfbd","service ending":"#ffc565"};
+  const normalized=String(name||"").trim().toLowerCase().replace(/^pre-service\b/,"preservice");
+  const match=Object.keys(colors).find(key=>normalized===key||normalized.startsWith(key+" ")||normalized.startsWith(key+"(")||normalized.startsWith(key+" ·"));
+  return match?colors[match]:null;
+}
+function welcomeTarget(scenes) {
+  const matches=(Array.isArray(scenes)?scenes:[]).filter(s=>String(s.name||"").trim().toLowerCase()==="welcome");
+  return matches.length===1?matches[0]:null;
+}
 function coverSlug(title) {
   const name=String(title||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
   if (/hineh/.test(name)) return "hineh";
@@ -49,7 +60,7 @@ function discoverSessionSongs(live) {
   const scenes = Array.isArray(live?.scenes) ? live.scenes : [];
   const aleluya20 = scenes.find(s=>s.index===19 && isAleluyaScene(s));
   const service = /^(preservice|pre-service|welcome|bible reading|scripture|specials|offering|meet and greet|preaching|altar call|announcements|prayer|service|intermission|break|dismissal)(?:\b|$)/i;
-  return scenes.filter(s => Number.isInteger(s.index) && typeof s.name==="string" && !/^\s*(tempo cue|bpm cue)\s*:/i.test(s.name) && !service.test(s.name.trim()) && (!aleluya20 || !isAleluyaScene(s) || s.index===19 || s.name!==aleluya20.name) && (/\((?:[A-G][#b]?(?:m|maj|min)?)(?:\s*[·,]\s*\d+(?:\.\d+)?\s*BPM)?\)\s*$/i.test(s.name) || /^(introducci[oó]n|hineh ma tov|coritos de fuego|thank god i['’]m free|how great thou art|hallelujah|aleluya|alleluia|aleluia|alabar[eé]|alegr[ií]a)\b/i.test(s.name.trim()) || !!coverSlug(s.name))).map(s=>{
+  return scenes.filter(s => Number.isInteger(s.index) && typeof s.name==="string" && !/^\s*(tempo cue|bpm cue)\s*:/i.test(s.name) && !service.test(s.name.trim()) && (!aleluya20 || !isAleluyaScene(s) || s.index===19) && (/\((?:[A-G][#b]?(?:m|maj|min)?)(?:\s*[·,]\s*\d+(?:\.\d+)?\s*BPM)?\)\s*$/i.test(s.name) || /^(introducci[oó]n|hineh ma tov|coritos de fuego|thank god i['’]m free|how great thou art|hallelujah|aleluya|alleluia|aleluia|alabar[eé]|alegr[ií]a)\b/i.test(s.name.trim()) || !!coverSlug(s.name))).map(s=>{
     const keyMatch=s.name.match(/\(([A-G][#b]?(?:m|maj|min)?)(?:\s*[·,]\s*\d+(?:\.\d+)?\s*BPM)?\)\s*$/i);
     const bpm=s.tempoEnabled && Number(s.tempo)>0 ? Number(s.tempo) : null;
     return {instanceId:"session:"+s.index+":"+s.name,sceneIndex:s.index,sceneName:s.name,title:s.name.replace(/\s+\((?:[A-G][#b]?(?:m|maj|min)?)(?:\s*[·,]\s*\d+(?:\.\d+)?\s*BPM)?\)\s*$/i,"").replace(/\s+\(standalone\)\s*$/i,""),key:keyMatch?keyMatch[1]:"",bpm};
@@ -171,7 +182,7 @@ function reducePerformance(previous, live, arrangement, now) {
     if (!macOnline || !bridgeOnline) state.live = {...state.live,bridgeConnected:false};
     if ((!macOnline || !bridgeOnline) && state.nativeSession) state.nativeSession = reduceNativeSession(state.nativeSession,null,nativeSongs());
     if ((!macOnline || !bridgeOnline) && state.performance) state.performance = {...state.performance,sample:null,reason:"Waiting for live state"};
-    if (!macOnline || !bridgeOnline) document.querySelectorAll(".song-cover").forEach(button => { button.disabled = true; });
+    if (!macOnline || !bridgeOnline) document.querySelectorAll(".song-cover,.service-cue,#keepClickBtn,#welcomeSafetyBtn").forEach(button => { button.disabled = true; });
     $("status").textContent = macOnline ? "MAC CONNECTED" : "MAC OFFLINE";
     $("status").className = "status " + (macOnline ? "online" : "offline");
     $("bridgeStatus").textContent = bridgeOnline ? "ABLETON CONNECTED" : "ABLETON OFFLINE";
@@ -384,16 +395,16 @@ function reducePerformance(previous, live, arrangement, now) {
   }
 
   async function direct(command) {
-    const changesPlayback = ["stop_playback","start_playback","fire_scene","stop_all_clips","fire_clip"].includes(command.type);
+    const changesPlayback = ["stop_playback","start_playback","fire_scene","stop_all_clips","fire_clip","stop_tracks_keep_click","safety_welcome"].includes(command.type);
     if (changesPlayback) resetPerformanceSample();
     const data = await api("/api/direct", { method: "POST", body: { command } });
     if (changesPlayback) resetPerformanceSample();
-    if(nativeMode() && ["stop_playback","stop_all_clips","fire_scene","fire_clip"].includes(command.type)) {
-      state.nativeSession={...(state.nativeSession||{completed:[]}),mode:"service",observed:null,misses:0,reason:command.type==="stop_playback"||command.type==="stop_all_clips"?"Stopped · service not advanced":"Service scene selected"};
+    if(nativeMode() && ["stop_playback","stop_all_clips","fire_scene","fire_clip","stop_tracks_keep_click","safety_welcome"].includes(command.type)) {
+      state.nativeSession={...(state.nativeSession||{completed:[]}),mode:"service",observed:null,misses:0,reason:command.type==="stop_tracks_keep_click"?"Session tracks stopped · click enabled":command.type==="safety_welcome"?"Welcome launched":command.type==="stop_playback"||command.type==="stop_all_clips"?"Stopped · service not advanced":"Service scene selected"};
     }
-    if (["fire_scene","fire_clip"].includes(command.type)) {
+    if (["fire_scene","fire_clip","safety_welcome"].includes(command.type)) {
       state.performance = {...(state.performance || {setlistId:state.arrangement?.setlistId,completed:[]}),mode:"service",manual:"session",sample:null,reason:"Session scene selected"};
-    } else if (command.type === "stop_playback" && state.performance) {
+    } else if (["stop_playback","stop_tracks_keep_click","stop_all_clips"].includes(command.type) && state.performance) {
       state.performance = {...state.performance,reason:"Stopped · service not advanced"};
     }
     if (data.state) {
@@ -484,12 +495,16 @@ function reducePerformance(previous, live, arrangement, now) {
       ? "Current row is assigned " + Math.round(Number(scene.tempo) * 10) / 10 + " BPM in Ableton."
       : "Current Live tempo.";
     $("playBtn").classList.toggle("active", !!state.live.isPlaying);
+    $("keepClickBtn").disabled = !state.macOnline || !state.live.bridgeConnected || safetyPending;
+    $("welcomeSafetyBtn").disabled = !state.macOnline || !state.live.bridgeConnected || safetyPending || !welcomeTarget(state.live.scenes);
+    $("welcomeSafetyBtn").title = welcomeTarget(state.live.scenes) ? "Stop Session clips and launch the existing Welcome scene" : "Requires exactly one scene named Welcome";
+    $("clickState").textContent = state.live.metronome ? "CLICK ON" : "CLICK OFF";
   }
 
   function renderPerformScenes() {
     const allScenes = Array.isArray(state.live.scenes) ? state.live.scenes : [];
     const songIndices = new Set(nativeSongs().map(song=>song.sceneIndex));
-    const scenes = allScenes.filter(scene=>!songIndices.has(scene.index) && !/^\s*(tempo cue|bpm cue)\s*:/i.test(scene.name||""));
+    const scenes = allScenes.filter(scene=>!songIndices.has(scene.index) && !(nativeMode() && coverSlug(scene.name) && !serviceCueColor(scene.name)) && !/^\s*(tempo cue|bpm cue)\s*:/i.test(scene.name||""));
     const tempoScenes=allScenes.filter(scene=>/^\s*(tempo cue|bpm cue)\s*:/i.test(scene.name||""));
     const tempoHost=$("tempoScenes");
     const tempoSig=JSON.stringify(tempoScenes.map(s=>[s.index,s.name]));
@@ -515,7 +530,9 @@ function reducePerformance(previous, live, arrangement, now) {
 
       scenes.forEach((scene, index) => {
         const button = document.createElement("button");
-        button.className = "perform-scene";
+        button.className = "perform-scene service-cue";
+        const color=serviceCueColor(scene.name);
+        if(color){button.style.setProperty("--cue-color",color);button.dataset.profile="true-red";}
         button.dataset.sceneIndex = scene.index;
         button.innerHTML =
           '<span>' + String((scene.number || index + 1)).padStart(2, "0") + '</span>' +
@@ -523,7 +540,7 @@ function reducePerformance(previous, live, arrangement, now) {
           '<small>' + (scene.tempoEnabled && Number(scene.tempo) > 0 ? Math.round(Number(scene.tempo) * 10) / 10 + " BPM" : "") + '</small>';
         button.addEventListener("click", () => direct({
           type: "fire_scene",
-          args: { scene: { index: Number(scene.index) } }
+          args: { scene: { name: scene.name } }
         }).catch(error => showError(error.message)));
         host.appendChild(button);
       });
@@ -583,7 +600,7 @@ function reducePerformance(previous, live, arrangement, now) {
         const title = document.createElement("strong");
         title.textContent = song.title || "Untitled song";
         const meta = document.createElement("small");
-        meta.textContent = [song.key,song.bpm ? song.bpm + " BPM" : null].filter(Boolean).join(" · ") || (nativeMode()?"Session scene":"Arrangement");
+        meta.textContent = [nativeMode()?"Scene "+(song.sceneIndex+1):null,song.key,song.bpm ? song.bpm + " BPM" : null].filter(Boolean).join(" · ") || "Arrangement";
         const art = document.createElement("div");
         art.className = "cover-art";
         art.append(number,title);
@@ -1024,6 +1041,17 @@ function reducePerformance(previous, live, arrangement, now) {
     renderPerformanceMode();
   });
 
+  let safetyPending=false;
+  async function runSafetyCommand(type) {
+    if(safetyPending || !state.macOnline || !state.live.bridgeConnected) return;
+    if(type==="safety_welcome" && !welcomeTarget(state.live.scenes)) return showError("Exactly one Welcome scene is required.");
+    safetyPending=true;renderCurrentScene();
+    try { await direct({type,args:{}}); showNotice(type==="safety_welcome"?"Welcome launched":"Session clips stopped · Live metronome enabled"); }
+    catch(error){showError(error.message+" · Check Ableton before retrying.");}
+    finally {safetyPending=false;renderCurrentScene();}
+  }
+  $("keepClickBtn").addEventListener("click",()=>runSafetyCommand("stop_tracks_keep_click"));
+  $("welcomeSafetyBtn").addEventListener("click",()=>runSafetyCommand("safety_welcome"));
   $("playBtn").addEventListener("click", () => direct({ type: "start_playback", args: {} }).catch(error => showError(error.message)));
   $("stopBtn").addEventListener("click", () => direct({ type: "stop_playback", args: {} }).catch(error => showError(error.message)));
   $("stopAllBtn").addEventListener("click", () => direct({ type: "stop_all_clips", args: {} }).catch(error => showError(error.message)));
