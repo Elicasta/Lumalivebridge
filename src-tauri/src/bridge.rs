@@ -6,7 +6,8 @@ const BRIDGE_BASE: &str = "http://127.0.0.1:17878";
 
 fn client() -> Result<Client, String> {
     Client::builder()
-        .timeout(Duration::from_millis(2600))
+        .connect_timeout(Duration::from_millis(1000))
+        .timeout(Duration::from_secs(18))
         .build()
         .map_err(|e| e.to_string())
 }
