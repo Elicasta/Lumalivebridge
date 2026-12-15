@@ -7,6 +7,7 @@ mod migration;
 mod models;
 mod pairing;
 mod production_midi;
+mod production_clock;
 mod reference_audio;
 mod service_builder;
 mod state;
