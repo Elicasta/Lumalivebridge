@@ -1,4 +1,4 @@
-const CACHE = "luma-live-v060-cover-reference-3";
+const CACHE = "luma-live-v060-native-session-4";
 const ASSETS = ["/", "/styles.css", "/app.js", "/manifest.webmanifest"];
 
 self.addEventListener("install", (event) => {
