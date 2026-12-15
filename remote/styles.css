@@ -205,3 +205,22 @@ button:disabled{opacity:.35;cursor:default}
 .cover-art.has-artwork::before,.cover-art.has-artwork>strong,.cover-art.has-artwork>.cover-number{display:none}
 .cover-caption{font-size:clamp(10px,1.35vw,14px);font-weight:750;line-height:1.2;color:#fff;overflow-wrap:anywhere}
 .cover-art:not(.has-artwork)+.cover-footer .cover-caption{display:none}
+
+/* Always-visible service cues, exact True Red LumaRig accent colors. */
+[data-page="perform"]>.safety-controls{order:-1;position:sticky;top:0;z-index:9;display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:8px 0;background:#101013}
+[data-page="perform"]>.performance-mode-bar{order:-2}
+[data-page="perform"]>.service-cue-card{order:0;margin-bottom:10px}
+[data-page="perform"]>.arrangement-card{order:1}
+[data-page="perform"]>.hero-scene{order:2}
+[data-page="perform"]>.perform-grid{order:3}
+[data-page="perform"]>.advanced-tools{order:4}
+.safety-controls button{min-height:60px;display:grid;align-content:center;justify-items:center;gap:4px;font-weight:850;letter-spacing:.02em;font-size:12px}
+.safety-controls small{font-size:10px;font-weight:500;letter-spacing:0;opacity:.9}
+.safety-welcome{background:#593522;border:1px solid #ffc565;color:#fff}
+.keep-click{background:#343237;border:1px solid #a8a4aa;color:#fff}
+.service-cue-card .perform-scenes{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.service-cue{min-height:64px;position:relative;border:1px solid color-mix(in srgb,var(--cue-color,#777) 55%,#303036);border-left:5px solid var(--cue-color,#777);background:linear-gradient(130deg,color-mix(in srgb,var(--cue-color,#777) 24%,#16161a),#19191d);text-align:left}
+.service-cue>span{color:var(--cue-color,#aaa);font-weight:800}
+.service-cue.active{border-color:var(--cue-color,#ccc);box-shadow:inset 0 0 0 1px var(--cue-color,#ccc);background:color-mix(in srgb,var(--cue-color,#777) 30%,#17171a)}
+.service-cue strong{overflow-wrap:anywhere}
+@media(max-width:620px){.service-cue-card .perform-scenes{grid-template-columns:repeat(2,minmax(0,1fr))}.safety-controls button{font-size:10px}.safety-controls small{font-size:9px}}
