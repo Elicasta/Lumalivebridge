@@ -2,6 +2,10 @@ autowatch = 1;
 outlets = 1;
 
 var bulkUpdateDepth = 0;
+var cachedTracks = null;
+var cachedScenes = null;
+var metadataAt = 0;
+var METADATA_INTERVAL_MS = 4000;
 
 var serviceTimeline = { songs: [], transitions: [] };
 var serviceTimelineTask = null;
@@ -238,9 +242,20 @@ function trackState() {
   return tracks;
 }
 
-function snapshot() {
+function snapshot(forceMetadata) {
   var set = live("live_set");
-  var tracks = trackState();
+  var now = new Date().getTime();
+  var full = forceMetadata || !cachedTracks || !cachedScenes || now - metadataAt >= METADATA_INTERVAL_MS || cachedTracks.length !== count("tracks") || cachedScenes.length !== count("scenes");
+  if (full) {
+    cachedTracks = trackState();
+    cachedScenes = sceneState();
+    metadataAt = new Date().getTime();
+  } else {
+    for (var i = 0; i < cachedTracks.length; i++) {
+      cachedTracks[i].playingSlotIndex = Number(getProp(live("live_set tracks " + i), "playing_slot_index"));
+    }
+  }
+  var tracks = cachedTracks;
   var activeScene = null;
 
   for (var i = 0; i < tracks.length; i++) {
@@ -260,7 +275,7 @@ function snapshot() {
     metronome: Number(getProp(set, "metronome")) === 1,
     currentSongTime: Number(getProp(set, "current_song_time")),
     activeSceneIndex: activeScene,
-    scenes: sceneState(),
+    scenes: cachedScenes,
     tracks: tracks
   };
 }
@@ -516,7 +531,7 @@ function execute(command) {
   }
 
   if (type === "refresh_session") {
-    return { state: snapshot() };
+    return { state: snapshot(true) };
   }
 
   if (type === "create_midi_clip") {
@@ -678,6 +693,10 @@ function execute(command) {
   throw new Error("unsupported command type: " + type);
 }
 
+// Compatibility with older copied Max patchers that pass informational messages through.
+function status() {}
+function remote_url() {}
+
 function command_json(payload) {
   var packet;
   try {
@@ -688,7 +707,9 @@ function command_json(payload) {
 
     var data = execute(packet.command);
     result(packet.requestId, true, data || {});
-    if (packet.command.type !== "get_state") pushState();
+    // Transport acknowledgements must not enqueue another full state scan.
+    // The host reads state after the command; refresh_session already returned it.
+    if (/^(create_|rename_|ensure_|duplicate_|set_track_|clear_)/.test(packet.command.type)) metadataAt = 0;
   } catch (error) {
     var requestId = packet && packet.requestId ? packet.requestId : "unknown";
     result(requestId, false, { error: String(error.message || error) });
