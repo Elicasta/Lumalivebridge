@@ -6,6 +6,7 @@ mod lan;
 mod migration;
 mod models;
 mod pairing;
+mod production_midi;
 mod reference_audio;
 mod service_builder;
 mod state;
@@ -107,6 +108,9 @@ fn save_setlist(state: State<'_, AppState>, setlist: SetlistInput) -> Result<Set
 fn delete_setlist(state: State<'_, AppState>, id: String) -> Result<(), String> {
     state.db.delete_setlist(&id)
 }
+
+#[tauri::command]
+fn production_enabled() -> bool { production_midi::enabled() }
 
 #[tauri::command]
 fn get_runtime_info(state: State<'_, AppState>) -> Result<RuntimeInfo, String> {
@@ -975,6 +979,7 @@ fn main() {
             };
 
             app.manage(state.clone());
+            production_midi::start_feedback();
 
             tauri::async_runtime::spawn(async move {
                 let server_state = state.clone();
@@ -1002,6 +1007,7 @@ fn main() {
             save_setlist,
             delete_setlist,
             get_runtime_info,
+            production_enabled,
             get_pairing_code,
             rotate_pairing_code,
             get_live_state,
