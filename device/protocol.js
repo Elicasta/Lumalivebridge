@@ -13,6 +13,8 @@ const COMMAND_TYPES = Object.freeze([
   "set_metronome",
   "fire_scene",
   "stop_all_clips",
+  "stop_tracks_keep_click",
+  "safety_welcome",
   "refresh_session",
   "create_midi_clip",
   "duplicate_clip",
