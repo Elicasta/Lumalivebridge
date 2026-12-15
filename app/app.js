@@ -1,8 +1,29 @@
-(() => {
+(async () => {
   "use strict";
 
   const invoke = window.__TAURI__.core.invoke;
   const $ = (id) => document.getElementById(id);
+  // Production runs without the legacy Max controller or its polling timers.
+  let production = true;
+  try { production = await invoke("production_enabled"); } catch (_) {}
+  if (production) {
+    document.body.innerHTML = '<main style="max-width:850px;margin:40px auto;padding:24px;font:15px system-ui;color:#f5f5f7"><h1> Luma Live · Production</h1><p>Native MIDI only · No Max for Live adapter required.</p><section style="background:#202025;border:1px solid #414147;border-radius:14px;padding:24px"><h2>Open your performance remote</h2><p id="prodAddress">Starting local server…</p><p id="prodLoopback"></p><h2>iPad pairing code</h2><strong style="font-size:36px;letter-spacing:.2em" id="prodCode">------</strong><p><button id="prodRefresh">Refresh connection</button> <button id="prodNewCode">New code</button></p></section><h2>Setup</h2><p>Open the remote in Safari on this Mac, expand the Production MIDI mapping assistant, verify scene rows and learn the MIDI mappings. The remote stays disarmed until you confirm the mappings.</p><p>Use only the new IAC ports LumaLive Control and LumaLive Feedback. Leave all existing routing unchanged.</p><p id="prodError" style="color:#ff9b9b"></p></main>';
+    document.body.style.background="#101013";
+    async function refreshProduction() {
+      try {
+        const [runtime,pairing]=await Promise.all([invoke("get_runtime_info"),invoke("get_pairing_code")]);
+        const urls=(runtime.localUrls||[]).map(u=>u.split("?")[0]);
+        $("prodAddress").textContent=urls.length?urls.join("   |   "):"No LAN address yet. Check network and refresh.";
+        $("prodLoopback").textContent=runtime.port?"On this Mac: http://127.0.0.1:"+runtime.port+"/":"Remote not started yet.";
+        $("prodCode").textContent=pairing.code||"------";
+        $("prodError").textContent="";
+      } catch(e){$("prodError").textContent=String(e);}
+    }
+    $("prodRefresh").onclick=refreshProduction;
+    $("prodNewCode").onclick=async()=>{try{await invoke("rotate_pairing_code");await refreshProduction();}catch(e){$("prodError").textContent=String(e)}};
+    await refreshProduction();
+    return;
+  }
 
   const state = {
     songs: [],
