@@ -525,6 +525,30 @@ function execute(command) {
     return { sceneIndex: fireIndex };
   }
 
+  if (type === "stop_tracks_keep_click") {
+    // Do not start the transport: doing so could launch Arrangement audio.
+    // Keep the transport where it is and enable Live’s own cue metronome.
+    cancelQueuedJump();
+    set.call("stop_all_clips", 0);
+    set.set("metronome", 1);
+    return { metronome: true, transportPlaying: Number(getProp(set, "is_playing")) === 1 };
+  }
+
+  if (type === "safety_welcome") {
+    var welcomeMatches = [];
+    var totalScenes = count("scenes");
+    for (var wi = 0; wi < totalScenes; wi++) {
+      var candidate = live("live_set scenes " + wi);
+      if (String(getProp(candidate, "name") || "").replace(/^\s+|\s+$/g, "").toLowerCase() === "welcome") welcomeMatches.push(wi);
+    }
+    if (welcomeMatches.length !== 1) throw new Error("Safety requires exactly one scene named Welcome");
+    cancelQueuedJump();
+    // Stop Session clips immediately, then let Welcome use its configured launch quantization.
+    set.call("stop_all_clips", 0);
+    live("live_set scenes " + welcomeMatches[0]).call("fire");
+    return { sceneIndex: welcomeMatches[0], sceneName: "Welcome" };
+  }
+
   if (type === "stop_all_clips") {
     set.call("stop_all_clips");
     return {};
