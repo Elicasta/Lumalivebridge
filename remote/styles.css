@@ -192,3 +192,8 @@ button:disabled{opacity:.35;cursor:default}
 .secondary-transport button{padding:8px}
 @media(min-width:1024px){.song-covers{grid-template-columns:repeat(6,minmax(0,1fr))}}
 @media(max-width:620px){.song-covers{grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}.cover-art{padding:8px;aspect-ratio:1/1.1}.song-cover .cover-number{top:8px;left:8px;font-size:8px}.cover-footer{padding:8px 7px}.hero-actions button{font-size:11px}.song-performance-detail{padding:12px}}
+
+/* Native Session mode uses existing scenes, never fake Arrangement progress. */
+[data-source="session"] .song-live-progress,[data-source="session"] .now-next,[data-source="session"] .section-arrows,[data-source="session"] .section-grid{display:none}
+[data-source="session"][data-performance-mode="song"]>.perform-grid{display:grid}
+.tempo-scene-details{margin-top:14px;border-top:1px solid #34343a;padding-top:12px}.tempo-scene-details summary{cursor:pointer;color:#bcbcc4;margin-bottom:10px}
