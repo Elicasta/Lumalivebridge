@@ -1,0 +1,16 @@
+"use strict";
+const test=require("node:test");
+const assert=require("node:assert/strict");
+const fs=require("node:fs");
+const path=require("node:path");
+const vm=require("node:vm");
+const js=fs.readFileSync(path.join(__dirname,"../remote/app.js"),"utf8");
+const {discover,reduce}=vm.runInNewContext(js.split("// NATIVE_SESSION_START")[1].split("// NATIVE_SESSION_END")[0]+"\n({discover:discoverSessionSongs,reduce:reduceNativeSession})");
+const names=["Preservice","Tempo Cue: Introducción / Hineh","Introducción → Hineh Ma Tov (Cm)","Tempo Cue: Hineh (standalone)","Hineh Ma Tov (standalone)","Welcome","Bible Reading (Rev. 7:9)","Tempo Cue: Coritos de Fuego","Coritos de Fuego (Am)","Specials","Tempo Cue: Thank God I’m Free","Thank God I’m Free (C)","Tempo Cue: How Great Thou Art","Hallelujah (Potter and Friend) (C)","How Great Thou Art (C)","Offering","Meet and Greet","Preaching","Altar Call","Announcements"];
+const live={bridgeConnected:true,isPlaying:true,scenes:names.map((name,index)=>({name,index})),tracks:[{playingSlotIndex:2}]};
+const songs=discover(live);
+test("actual Apostolic Day scene discovery keeps original order and separates cues",()=>{assert.equal(songs.map(s=>s.sceneIndex).join(","),"2,4,8,11,13,14");assert.equal(songs[0].sceneName,names[2]);assert.equal(songs[0].key,"Cm");assert.equal(songs[0].bpm,null);});
+test("stopped transport with retained playing slots is not playing",()=>{const p=reduce(null,{...live,isPlaying:false},songs);assert.equal(p.mode,"service");assert.equal(p.observed,null);});
+test("session playback opens Song Mode and debounces clip ending",()=>{let p=reduce(null,live,songs);assert.equal(p.mode,"song");const ended={...live,tracks:[{playingSlotIndex:-1}]};p=reduce(p,ended,songs);assert.equal(p.mode,"song");p=reduce(p,ended,songs);assert.equal(p.mode,"service");assert.equal(p.completed.length,1);});
+test("manual transport stop and disconnection never infer completion",()=>{const p=reduce(null,live,songs);for(const change of [{isPlaying:false},{bridgeConnected:false}]){const n=reduce(p,{...live,...change},songs);assert.equal(n.mode,"service");assert.equal(n.completed.length,0);assert.equal(n.observed,null);}});
+test("ambiguous active scenes do not invent a song",()=>{const p=reduce(null,{...live,tracks:[{playingSlotIndex:2},{playingSlotIndex:8}]},songs);assert.equal(p.mode,"service");assert.equal(p.observed,null);});
