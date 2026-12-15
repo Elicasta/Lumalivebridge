@@ -1,0 +1,50 @@
+(()=>{
+"use strict";
+const $=id=>document.getElementById(id);
+const params=new URLSearchParams(location.search);
+let token=params.get("token")||localStorage.getItem("lumaProductionToken")||"";
+if(params.has("token")){localStorage.setItem("lumaProductionToken",token);history.replaceState(null,"",location.pathname);}
+let state=null,busy=false,polling=false,profileSignature="",portReady=null;
+const colors={"preservice":"#4435b9","welcome":"#ffc565","bible reading":"#2863ff","specials":"#ff9e2f","offering":"#be4c19","meet and greet":"#ffc565","preaching":"#ff9e2f","altar call":"#be4c19","announcements":"#18bfbd","service ending":"#ffc565"};
+function color(name){const n=name.toLowerCase();return colors[Object.keys(colors).find(k=>n.startsWith(k))]||"#777"}
+function slug(name){const n=name.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();return /hineh/.test(n)?"hineh":/coritos|levanta tu bandera/.test(n)?"coritos":/alabare|alegria/.test(n)?"alabare":/thank god/.test(n)?"thank-god":/how great thou art|cuan grande/.test(n)?"worship":/aleluya|alleluia|aleluia|hallelujah/.test(n)?"aleluya":null}
+async function api(path,body){const r=await fetch(path,{method:body===undefined?"GET":"POST",headers:{"Content-Type":"application/json","X-Luma-Token":token},body:body===undefined?undefined:JSON.stringify(body),cache:"no-store"});const d=await r.json().catch(()=>({}));if(r.status===401){token="";localStorage.removeItem("lumaProductionToken");pair();throw Error("Pair again");}if(!r.ok)throw Error(d.error||"Request failed");return d;}
+function pair(){$("pair").hidden=false;$("workspace").hidden=true;}
+function show(){$("pair").hidden=true;$("workspace").hidden=false;}
+function el(tag,text){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;return e;}
+function makeButton(title,fn){const b=el("button",title);b.type="button";b.addEventListener("click",fn);return b;}
+function renderProfile(){
+ const sig=JSON.stringify(state.scenes);if(sig===profileSignature)return;profileSignature=sig;
+ for(const id of ["service","songs","tempo","rows","transportLearn"])$(id).replaceChildren();
+ for(const scene of state.scenes){
+  const row=el("div");row.className="mapping";row.dataset.number=scene.number;row.append(el("small",String(scene.number).padStart(2,"0")));
+  const name=el("input");name.value=scene.name;name.setAttribute("aria-label","Scene "+scene.number+" name");row.append(name);
+  const kind=el("select");kind.setAttribute("aria-label","Scene "+scene.number+" type");for(const k of ["song","service","tempo","unused"]){const o=el("option",k);o.value=k;kind.append(o)}kind.value=scene.kind;row.append(kind);
+  const learn=makeButton("Note "+(35+scene.number),()=>learnNote(35+scene.number));learn.className="learn";row.append(learn);$("rows").append(row);
+  if(scene.kind==="unused")continue;
+  const b=makeButton("",()=>act("scene",{scene:scene.number}));b.dataset.scene=scene.number;b.dataset.requiresArm="true";
+  if(scene.kind==="song"){
+    b.className="cover";const art=el("div");art.className="art";art.append(el("strong",scene.name));const s=slug(scene.name);if(s){const img=el("img");img.alt="";img.src="/covers/"+s+".jpg";img.onerror=()=>img.remove();art.append(img)}const footer=el("div");footer.className="footer";footer.append(el("strong",scene.name),el("small","Scene "+scene.number));b.append(art,footer);$("songs").append(b);
+  }else{b.className="cue";b.style.setProperty("--cue",color(scene.name));b.append(el("small","SCENE "+String(scene.number).padStart(2,"0")),el("strong",scene.name));$(scene.kind==="tempo"?"tempo":"service").append(b);}
+ }
+ for(const [label,note] of [["Play",60],["Stop",61],["Stop All Clips",62],["Metronome",63]]){const b=makeButton(label+" · "+note,()=>learnNote(note));b.className="learn";$("transportLearn").append(b)}
+}
+function render(){
+ if(!state)return;renderProfile();$("armStatus").textContent=state.armed?"ARMED · MIDI ONLY":"DISARMED";$("armStatus").className=state.armed?"armed":"warn";$("status").textContent=state.last+(portReady===null?"":portReady?" · Control port found":" · Control port unavailable");$("feedback").textContent=state.feedbackReady?"Feedback input opened · requires programmed end cues":"Feedback input not open · manual return available";
+ const scene=state.scenes.find(s=>s.number===state.selected);$("nowTitle").textContent=state.mode==="song"&&scene?scene.name:"Service ready";$("nowDetail").textContent=state.mode==="song"?"Selected by command; actual playback is not confirmed.":"No automatic scene launch.";
+ document.querySelectorAll("[data-scene]").forEach(b=>{b.classList.toggle("selected",Number(b.dataset.scene)===state.selected);b.disabled=busy||!state.armed});
+ document.querySelectorAll("[data-action]").forEach(b=>{b.disabled=busy||(!state.armed&&!["disarm","service_view"].includes(b.dataset.action))});
+ document.querySelectorAll(".mapping input,.mapping select,.learn,#save,#verified").forEach(b=>b.disabled=busy||state.armed);
+ $("arm").disabled=busy||state.armed||!$("verified").checked;
+}
+async function refresh(check=false){if(polling||busy)return;polling=true;try{const next=await api(check?"/api/production/check":"/api/production/state");if(busy)return;if(check)portReady=next.portReady;if(!state||next.revision>=state.revision)state=next;show();render();}catch(e){if(token){$("error").textContent=e.message;state=null;document.querySelectorAll("#workspace button").forEach(b=>{if(b.id!=="check")b.disabled=true});$("armStatus").textContent="MAC OFFLINE";}}finally{polling=false;}}
+async function act(action,extra={}){if(busy)return;busy=true;render();$("error").textContent="";try{state=await api("/api/production/action",{action,...extra});if(action==="disarm"||action==="save_profile")$("verified").checked=false;render();}catch(e){$("error").textContent=e.message+" · Check Ableton before retrying.";state=null;}finally{busy=false;render();if(!state)refresh(true);}}
+function learnNote(note){if(!confirm("Ableton MIDI Map mode is on and the intended control is selected? Send MIDI note "+note+" on channel 14?"))return;act("learn",{note,confirmed:true});}
+$("save").onclick=()=>{const scenes=[...$("rows").children].map(row=>({number:Number(row.dataset.number),name:row.querySelector("input").value.trim(),kind:row.querySelector("select").value}));act("save_profile",{scenes});};
+$("verified").onchange=render;$("arm").onclick=()=>act("arm",{confirmed:$("verified").checked});$("check").onclick=()=>refresh(true);
+document.querySelectorAll("[data-action]").forEach(b=>b.onclick=()=>act(b.dataset.action));
+$("connect").onclick=async()=>{try{const d=await api("/api/pair",{code:$("code").value,deviceName:"Production remote"});token=d.token;localStorage.setItem("lumaProductionToken",token);show();refresh(true);}catch(e){$("pairError").textContent=e.message;}};
+if(token){show();refresh(true)}else pair();
+// Only local in-memory state, not LiveAPI or CoreMIDI enumeration.
+setInterval(()=>{if(token&&!document.hidden)refresh()},1000);
+})();
