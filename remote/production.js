@@ -35,12 +35,15 @@ function render(){
  document.querySelectorAll("[data-scene]").forEach(b=>{b.classList.toggle("selected",Number(b.dataset.scene)===state.selected);b.disabled=busy||!state.armed});
  document.querySelectorAll("[data-action]").forEach(b=>{b.disabled=busy||(!state.armed&&!["disarm","service_view"].includes(b.dataset.action))});
  document.querySelectorAll(".mapping input,.mapping select,.learn,#save,#verified").forEach(b=>b.disabled=busy||state.armed);
+ const songs=state.scenes.filter(s=>s.kind==="song");const at=songs.findIndex(s=>s.number===state.selected);$("previousSong").disabled=busy||!state.armed||at<=0;$("nextSong").disabled=busy||!state.armed||!songs.length||at>=songs.length-1;
  $("arm").disabled=busy||state.armed||!$("verified").checked;
 }
 async function refresh(check=false){if(polling||busy)return;polling=true;try{const next=await api(check?"/api/production/check":"/api/production/state");if(busy)return;if(check)portReady=next.portReady;if(!state||next.revision>=state.revision)state=next;show();render();}catch(e){if(token){$("error").textContent=e.message;state=null;document.querySelectorAll("#workspace button").forEach(b=>{if(b.id!=="check")b.disabled=true});$("armStatus").textContent="MAC OFFLINE";}}finally{polling=false;}}
 async function act(action,extra={}){if(busy)return;busy=true;render();$("error").textContent="";try{state=await api("/api/production/action",{action,...extra});if(action==="disarm"||action==="save_profile")$("verified").checked=false;render();}catch(e){$("error").textContent=e.message+" · Check Ableton before retrying.";state=null;}finally{busy=false;render();if(!state)refresh(true);}}
 function learnNote(note){if(!confirm("Ableton MIDI Map mode is on and the intended control is selected? Send MIDI note "+note+" on channel 14?"))return;act("learn",{note,confirmed:true});}
 $("save").onclick=()=>{const scenes=[...$("rows").children].map(row=>({number:Number(row.dataset.number),name:row.querySelector("input").value.trim(),kind:row.querySelector("select").value}));act("save_profile",{scenes});};
+function adjacent(direction){if(!state?.armed||busy)return;const songs=state.scenes.filter(s=>s.kind==="song");const i=songs.findIndex(s=>s.number===state.selected);const song=songs[i+direction];if(song)act("scene",{scene:song.number});}
+$("previousSong").onclick=()=>adjacent(-1);$("nextSong").onclick=()=>adjacent(1);
 $("verified").onchange=render;$("arm").onclick=()=>act("arm",{confirmed:$("verified").checked});$("check").onclick=()=>refresh(true);
 document.querySelectorAll("[data-action]").forEach(b=>b.onclick=()=>act(b.dataset.action));
 $("connect").onclick=async()=>{try{const d=await api("/api/pair",{code:$("code").value,deviceName:"Production remote"});token=d.token;localStorage.setItem("lumaProductionToken",token);show();refresh(true);}catch(e){$("pairError").textContent=e.message;}};
