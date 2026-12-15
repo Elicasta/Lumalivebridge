@@ -17,6 +17,8 @@ use serde_json::{json, Value};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 
 const REMOTE_INDEX: &str = include_str!("../../remote/index.html");
+const PRODUCTION_INDEX: &str = include_str!("../../remote/production.html");
+const PRODUCTION_JS: &str = include_str!("../../remote/production.js");
 const REMOTE_APP: &str = include_str!("../../remote/app.js");
 const REMOTE_CSS: &str = include_str!("../../remote/styles.css");
 const REMOTE_MANIFEST: &str = include_str!("../../remote/manifest.webmanifest");
@@ -56,9 +58,24 @@ fn text_asset(body: &'static str, content_type: &'static str) -> Response {
 }
 
 async fn index() -> Html<&'static str> {
-    Html(REMOTE_INDEX)
+    Html(if crate::production_midi::enabled() { PRODUCTION_INDEX } else { REMOTE_INDEX })
 }
 
+async fn production_js() -> Response { text_asset(PRODUCTION_JS, "application/javascript; charset=utf-8") }
+async fn production_state(AxumState(state): AxumState<AppState>, headers: HeaderMap) -> Result<Json<Value>, ApiError> {
+    authorize(&headers,&state)?;
+    if !crate::production_midi::enabled() { return Err(api_error(StatusCode::CONFLICT,"Production mode disabled")); }
+    crate::production_midi::snapshot().map(Json).map_err(|e|api_error(StatusCode::BAD_REQUEST,e))
+}
+async fn production_check(AxumState(state): AxumState<AppState>, headers: HeaderMap) -> Result<Json<Value>, ApiError> {
+    authorize(&headers,&state)?;
+    if !crate::production_midi::enabled() { return Err(api_error(StatusCode::CONFLICT,"Production mode disabled")); }
+    tokio::task::spawn_blocking(crate::production_midi::check).await.map_err(|e|api_error(StatusCode::INTERNAL_SERVER_ERROR,e))?.map(Json).map_err(|e|api_error(StatusCode::BAD_REQUEST,e))
+}
+async fn production_action(AxumState(state): AxumState<AppState>, headers: HeaderMap, Json(input): Json<Value>) -> Result<Json<Value>, ApiError> {
+    authorize(&headers,&state)?;
+    tokio::task::spawn_blocking(move || crate::production_midi::request(input)).await.map_err(|e|api_error(StatusCode::INTERNAL_SERVER_ERROR,e))?.map(Json).map_err(|e|api_error(StatusCode::BAD_REQUEST,e))
+}
 async fn app_js() -> Response {
     text_asset(REMOTE_APP, "application/javascript; charset=utf-8")
 }
@@ -569,6 +586,10 @@ pub async fn run_server(state: AppState) -> anyhow::Result<()> {
 
     let app = Router::new()
         .route("/", get(index))
+        .route("/production.js", get(production_js))
+        .route("/api/production/state", get(production_state))
+        .route("/api/production/check", get(production_check))
+        .route("/api/production/action", post(production_action))
         .route("/app.js", get(app_js))
         .route("/styles.css", get(styles_css))
         .route("/covers/:name", get(cover_art))
