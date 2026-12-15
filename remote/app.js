@@ -154,6 +154,7 @@ function reducePerformance(previous, live, arrangement, now) {
 
   function setStatus(macOnline, bridgeOnline) {
     state.macOnline = macOnline;
+    if (!macOnline || !bridgeOnline) state.live = {...state.live,bridgeConnected:false};
     if ((!macOnline || !bridgeOnline) && state.nativeSession) state.nativeSession = reduceNativeSession(state.nativeSession,null,nativeSongs());
     if ((!macOnline || !bridgeOnline) && state.performance) state.performance = {...state.performance,sample:null,reason:"Waiting for live state"};
     if (!macOnline || !bridgeOnline) document.querySelectorAll(".song-cover").forEach(button => { button.disabled = true; });
@@ -973,7 +974,8 @@ function reducePerformance(previous, live, arrangement, now) {
     try {
       const data = await api("/api/library");
       setLibrary(data);
-      setStatus(true, !!data.bridgeConnected || !!state.live.bridgeConnected);
+      // Library health is not a fresh LiveAPI snapshot. Never re-enable controls from it.
+      setStatus(true, !!state.live.bridgeConnected);
     } catch (error) {
       setStatus(false, false);
       showError(error.message);
